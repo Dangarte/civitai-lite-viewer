@@ -1,5 +1,6 @@
 :root {
-    --font-family: system-ui, sans-serif;
+    /* This number of fonts helps avoid the extremely expensive "FontCache::PlatformFallbackFontForCharacter" call */
+    --font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", sans-serif;
 
     --card-width: 320px;
     --card-height: 450px;

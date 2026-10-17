@@ -3,7 +3,7 @@
 
 
 const CONFIG = {
-    version: 52,
+    version: 53,
     updated: '2026-09-25T12:00:00.000Z',
     extensionVertsion: 5,
     logo: 'src/icons/logo.svg',
@@ -134,7 +134,7 @@ const CONFIG = {
                 // "+5262|3852+112481" // "solo" or "solo focus" and "graphic male nudity"
             ]
         },
-        unpopularModels: [ 'SD 1.4', 'SD 1.5', 'SD 1.5 LCM', 'SD 1.5 Hyper', 'SD 2.0', 'SD 2.0 768', 'SD 2.1', 'SD 2.1 768', 'SD 2.1 Unclip', 'SD 3', 'SD 3.5', 'SD 3.5 Large', 'SD 3.5 Large Turbo', 'SD 3.5 Medium', 'SDXL 0.9', 'SDXL 1.0 LCM', 'SDXL Distilled', 'SDXL Hyper', 'SDXL Lightning', 'SDXL Turbo', 'Hunyuan 1', '', 'Pony V7', 'CogVideoX', 'SVD', 'SVD XT', 'AuraFlow', 'Chroma', 'Kolors', 'Lumina', 'LTXV', 'LTXV2', 'Mochi', 'ODOR', 'PixArt E', 'PixArt a', 'Playground v2', 'Wan Video', 'Stable Cascade', 'HiDream', 'HiDream-O1', 'Flux.1 D', 'Flux.1 S', 'Hunyuan Video' ]
+        unpopularModels: [ 'SD 1.4', 'SD 1.5', 'SD 1.5 LCM', 'SD 1.5 Hyper', 'SD 2.0', 'SD 2.0 768', 'SD 2.1', 'SD 2.1 768', 'SD 2.1 Unclip', 'SD 3', 'SD 3.5', 'SD 3.5 Large', 'SD 3.5 Large Turbo', 'SD 3.5 Medium', 'SDXL 0.9', 'SDXL 1.0 LCM', 'SDXL Distilled', 'SDXL Hyper', 'SDXL Lightning', 'SDXL Turbo', 'Hunyuan 1', '', 'Pony V7', 'CogVideoX', 'SVD', 'SVD XT', 'AuraFlow', 'Chroma', 'Kolors', 'Lumina', 'LTXV', 'LTXV2', 'Mochi', 'ODOR', 'PixArt E', 'PixArt a', 'Playground v2', 'Wan Video','Wan Video 1.3B t2v', 'Wan Video 14B i2v 480p', 'Wan Video 14B i2v 720p', 'Wan Video 14B t2v', 'Stable Cascade', 'HiDream', 'HiDream-O1', 'Flux.1 D', 'Flux.1 S', 'Flux.2 D', 'Flux.1 Kontext', 'Lens', 'Hunyuan Video' ]
     },
     userGroups: {
         // civ_bot = civitai bot (challanges, contest, etc.)
@@ -1585,6 +1585,8 @@ class Controller {
             'Flux.2 Klein 9B-base',
             'Flux.2 Klein 4B',
             'Flux.2 Klein 4B-base',
+            'Flux.3 Klein',
+            'Flux.3 Klein-base',
             'HiDream',
             'HiDream-O1',
             'Hunyuan 1',
@@ -1647,11 +1649,17 @@ class Controller {
             'Ideogram 4.0',
             'Boogu',
             'Krea 2',
+            'Krea 2 Turbo',
+            // 'Krea 3', // no weights now (below in list)
+            'MOSS Image',
+            'MOSS Image Base',
             'Ming Image Design 0.1',
+            'Ming Image Design Layer 0.1',
             'MageFlow',
             'MiniMax H3',
             'MiniMax Music 3',
             'YuE2',
+            'Sonilo',
 
             // 0 models on site
             // 'PolyGen',
@@ -1683,6 +1691,9 @@ class Controller {
             'Grok',
             'Muse Image',
             'Flux 3 Video',
+            'Flux.3',
+            'Ideogram 4.5',
+            'Krea 3', // no weights now
 
             'Other'
         ],
@@ -1698,6 +1709,7 @@ class Controller {
             'Wan Video 2.2 TI2V-5B': 'Wan 2.2 TI2V 5B',
             'Flux.2 Klein 9B-base': 'Flux.2 Klein 9B Base',
             'Flux.2 Klein 4B-base': 'Flux.2 Klein 4B Base',
+            'Flux.3 Klein-base': 'Flux.3 Klein Base'
         },
         labels_short: {
             'SD 1.5 LCM': 'SD 1.5 LCM',
@@ -1716,6 +1728,8 @@ class Controller {
             'Flux.2 Klein 9B-base': 'Klein 9B',
             'Flux.2 Klein 4B': 'Klein 4B',
             'Flux.2 Klein 4B-base': 'Klein 4B',
+            'Flux.3 Klein': 'F3 Klein',
+            'Flux.3 Klein-base': 'F3 Klein',
             'Aura Flow': 'Aura',
             'SDXL 1.0': 'XL',
             'SDXL Turbo': 'XL T',
@@ -1744,9 +1758,12 @@ class Controller {
             'ZImageBase': 'ZI',
             'MiniMax H3': 'H3',
             'MiniMax Music 3': 'H3 Music',
-            'Ming Image Design 0.1': 'Ming 0.1'
+            'Ming Image Design 0.1': 'Ming 0.1',
+            'Ming Image Design Layer 0.1': 'Ming 0.1 Layer',
+            'MOSS Image': 'MOSS',
+            'MOSS Image Base': 'MOSS Base',
         },
-        // TODO: add tag 'edit'
+        // TODO: add tag 'edit', 'layer'
         tags: {
             'AuraFlow': ['image', 'weights', 'fal-ai', 'multilingual'],
             'Chroma': ['image', 'weights', 'multilingual'],
@@ -1761,6 +1778,9 @@ class Controller {
             'Flux.2 Klein 4B': ['image', 'weights', 'black-forest-labs', 'multilingual'],
             'Flux.2 Klein 4B-base': ['image', 'weights', 'black-forest-labs', 'multilingual'],
             'Flux 3 Video': ['video', 'closed', 'black-forest-labs', 'multilingual'],
+            'Flux.3': ['image', 'closed', 'black-forest-labs', 'multilingual'],
+            'Flux.3 Klein': ['image', 'weights', 'black-forest-labs', 'multilingual'],
+            'Flux.3 Klein-base': ['image', 'weights', 'black-forest-labs', 'multilingual'],
             'HiDream': ['image', 'weights', 'chinese'],
             'HiDream-O1': ['image', 'weights', 'hidream.ai', 'multilingual'],
             'Hunyuan 1': ['image', 'weights', 'tencent', 'multilingual'],
@@ -1837,9 +1857,12 @@ class Controller {
             'ACE Audio': ['audio', 'weights', 'ace studio', 'stepfun', 'multilingual'],
             'HappyHorse': ['video', 'closed', 'alibaba'], // multilingual ?
             'Lens': ['image', 'weights', 'microsoft', 'multilingual'],
-            'Krea 2': ['image', 'weights', 'krea.ai', 'multilingual'],
+            'Krea 2': ['image', 'weights', 'krea.ai', 'uncensored', 'multilingual'],
+            'Krea 2 Turbo': ['image', 'weights', 'krea.ai', 'uncensored', 'multilingual'],
+            'Krea 3': ['image', 'closed', 'krea.ai', 'multilingual'], // no weights
             'MAI': ['image', 'closed', 'microsoft', 'multilingual'],
             'Ideogram 4.0': ['image', 'weights', 'censored', 'uncensored', 'multilingual'],
+            'Ideogram 4.5': ['image', 'closed', 'censored', 'multilingual'],
             'Boogu': ['image', 'weights', 'boogu-team', 'censored', 'uncensored', 'multilingual'], // is it censored?
             'Reve': ['image', 'closed', 'reve-ai', 'censored', 'multilingual'], // multilingual?
             'MageFlow': ['image', 'weights', 'microsoft', 'censored', 'multilingual'],
@@ -1849,6 +1872,10 @@ class Controller {
             'Grok': ['image', 'closed', 'xai', 'censored', 'multilingual'],
             'YuE2': ['audio', 'weights', 'm-a-p', 'multilingual'],
             'Ming Image Design 0.1': ['image', 'weights', 'inclusionai', 'multilingual'],
+            'Ming Image Design Layer 0.1': ['image', 'weights', 'inclusionai', 'multilingual'],
+            'Sonilo': ['audio', 'weights', 'sonilo-inc', 'multilingual'],
+            'MOSS Image': ['image', 'weights', 'openmoss', 'uncensored', 'multilingual'],
+            'MOSS Image Base': ['image', 'weights', 'openmoss', 'uncensored', 'multilingual'],
             'Other': ['misc']
         }
     };
@@ -4222,7 +4249,8 @@ class Controller {
 
             const generateMediaPreview = item => {
                 const media = item.data;
-                const element = media.id && media.hasMeta? createElement('a', { href: media.id ? `#images?image=${encodeURIComponent(media.id)}&nsfw=${this.#convertNSFWLevelToString(media.nsfwLevel)}` : '', 'data-id': media.id ?? -1, tabindex: -1 }) : createElement('div');
+                // meta always empty
+                const element = media.id ? createElement('a', { href: media.id ? `#images?image=${encodeURIComponent(media.id)}&nsfw=${this.#convertNSFWLevelToString(media.nsfwLevel)}` : '', 'data-id': media.id ?? -1, tabindex: -1 }) : createElement('div');
                 const mediaOptions = { media, width: item.width, height: item.height, loading: undefined, decoding: 'async', target: 'model-preview', allowAnimated: true };
                 const mediaElement = media.nsfwLevel <= SETTINGS.browsingLevel ? this.#genMediaElement(mediaOptions) : this.#genMediaNSFWBlur(mediaOptions);
                 element.appendChild(mediaElement);
@@ -5684,8 +5712,9 @@ class Controller {
 
     static #genImages(options) {
         const { modelVersionId, collectionId, postId, userId, username, opCreator = null, state: navigationState = copyThis(this.#state) } = options;
-        const isSpecific = modelVersionId || collectionId || userId || username || postId;
+        const isSpecific = Boolean(modelVersionId || collectionId || userId || username || postId);
         const forcedPeriod = collectionId || postId ? 'AllTime' : null;
+        const forcedSkipResourcesCheck = Boolean(modelVersionId);
         const navCache = this.#cache.history.get(navigationState.id) ?? {};
         const key = `images`;
         if (!navCache[key]) navCache[key] = {};
@@ -5759,7 +5788,7 @@ class Controller {
                     if (!meta) return;
 
                     // 1
-                    meta.comfy = true;
+                    if (meta.comfy) meta.comfy = true;
 
                     // 2
                     if (!img.width) img.width = meta.width ?? meta.aspectRatio?.width ?? null;
@@ -5807,7 +5836,8 @@ class Controller {
 
                     if (
                         SETTINGS.hideImagesWithoutResources
-                        && !(meta.civitaiResources?.length || meta.resources?.length || meta.additionalResources?.length || (meta.hashes && Object.keys(meta.hashes).length) || meta['Model hash']) // Filter out some images before parsing
+                        && !forcedSkipResourcesCheck
+                        && !(meta.civitaiResources?.length || meta.resources?.length || meta.additionalResources?.length || (meta.hashes && Object.keys(meta.hashes).length) || meta['Model hash'])
                         && !this.#parseMeta(meta).resources.length
                     ) {
                         countHidden.noResources++;
@@ -5939,6 +5969,7 @@ class Controller {
             infinityScroll.reload();
         }, {
             baseModels_images: !isSpecific,
+            hideImagesWithoutResources: !forcedSkipResourcesCheck,
             image_types: !isSpecific,
             groupImagesByPost: !postId,
             period_images: !forcedPeriod
@@ -7669,7 +7700,7 @@ class Controller {
                                 insertElement('b', fragment, { class: 'model-name' }, modelName || '');
                                 insertElement('relative-time', fragment, { class: 'dark-text', datetime: updatedAtISO });
                                 insertElement('br', fragment);
-                                const dateDay = insertElement('span', fragment, undefined, date.toLocaleDateString());
+                                const dateDay = insertElement('span', fragment, undefined, `${date.toLocaleDateString()} `);
                                 insertElement('span', dateDay, { class: 'dark-text' }, date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
                                 return fragment;
                             });
@@ -8067,7 +8098,8 @@ class Controller {
         // Crop image if result is 30% wider than required
         if (resized) paramString = `${paramString}${paramString ? '&' : '?'}width=${this.#round(width * this.#devicePixelRatio)}&height=${this.#round(height * this.#devicePixelRatio)}&quality=.84&fit=crop${allowAnimated ? '' : '&format=webp'}`;
         const widthString = original ? '/original=true/' : `/${size}anim=false,optimized=true/`;
-        const urlBase = media.url.includes('/original=true/') ? media.url.replace('/original=true/', widthString) : media.url.replace(this.#regex.urlParamWidth, widthString);
+        const urlOriginal = media.url || 'src/icons/error.png'; // API can return image without any url
+        const urlBase = urlOriginal.includes('/original=true/') ? urlOriginal.replace('/original=true/', widthString) : urlOriginal.replace(this.#regex.urlParamWidth, widthString);
         const url = `${urlBase}${paramString}`;
         const mediaElement = createElement('img', { alt: ' ' });
         if (!SETTINGS.disableCrossorigin) mediaElement.setAttribute('crossorigin', 'anonymous');
@@ -8348,7 +8380,7 @@ class Controller {
     }
 
     static #genImagesListFilters(onAnyChange, options = {}) {
-        const { baseModels_images = true, image_types = true, groupImagesByPost = true, period_images = true } = options;
+        const { baseModels_images = true, image_types = true, groupImagesByPost = true, period_images = true, hideImagesWithoutResources = true } = options;
         const modelBadges = { image: 'image', video: 'movie', audio: 'music', edit: 'edit', closed: 'lock' };
         const modelBadgesOrder = [ 'closed', 'edit', 'image', 'video', 'audio' ];
 
@@ -8403,10 +8435,10 @@ class Controller {
                         key: 'hideImagesWithoutNegativePrompt',
                         label: window.languagePack?.text?.hideWithoutNegativePrompt ?? 'Hide without negative prompt'
                     },
-                    { type: 'boolean',
+                    hideImagesWithoutResources ? { type: 'boolean',
                         key: 'hideImagesWithoutResources',
                         label: window.languagePack?.text?.hideImagesWithoutResources ?? 'Hide without resources'
-                    }
+                    } : null
                 ]
             },
             EXTENSION_INSTALLED && baseModels_images ? { type: 'list',
@@ -9218,7 +9250,9 @@ class Controller {
             return Math.abs(delta) > 10 ? delta : 0;
         }).sort((a, b) => a - b)[0];
 
-        document.documentElement.scrollTo({ top: scrollTop + scrollDeltaMax, behavior: 'instant' });
+        if (document.documentElement.scrollTop !== scrollTop + scrollDeltaMax) {
+            document.documentElement.scrollTo({ top: scrollTop + scrollDeltaMax, behavior: 'instant' });
+        }
     }
 
     static onResize() {
@@ -9280,6 +9314,7 @@ class Controller {
 
     static dev_checkEnums(enums = null) {
         if (!enums) {
+            // Note: Access to fetch at 'https://civitai.com/api/v1/enums' from origin '...' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.
             console.log('[DEV]\n  1. Fetch "https://civitai.com/api/v1/enums"\n  2. Paste result as input to this function.');
             return;
         }
@@ -9745,7 +9780,7 @@ function loadLanguagePack(language, forceReload = false) {
 
     const updateMenu = () => {
         document.querySelector('#language-list li.active')?.classList.remove('active');
-        document.querySelector(`#language-list li[data-language="${language}"]`)?.classList.add('active');
+        document.querySelector(`#language-list li[lang="${language}"]`)?.classList.add('active');
         document.documentElement.setAttribute('lang', language);
         Controller.updateMainMenu();
     }
@@ -9974,9 +10009,9 @@ function languageToggleClick(e) {
         return;
     }
 
-    const li = e.target.closest('#language-list li[data-language]');
+    const li = e.target.closest('#language-list li[lang]');
     if (li) {
-        const language = li.getAttribute('data-language');
+        const language = li.getAttribute('lang');
         SETTINGS.language = CONFIG.langauges.includes(language) ? language : 'en';
         savePageSettings();
         loadLanguagePack(SETTINGS.language, true);

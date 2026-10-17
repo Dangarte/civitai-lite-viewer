@@ -291,7 +291,15 @@ async function processImageBlob(blob, request, params) {
     const isWrongFormat = fileLimits && !fileLimits.mimeTypes.includes(blob.type);
     const isAnimated = (disableAnimation || params.format) && (await isImageAnimated(blob));
 
-    if (isHuge && requestedWidth && !params.width && !params.height) params.width = String(requestedWidth);
+    if (requestedWidth && !params.width && !params.height) {
+        if (isHuge) params.width = String(requestedWidth);
+        else {
+            const { width } = await getImageDimensions(blob, true);
+            if (width > requestedWidth) {
+                params.width = String(width);
+            }
+        }
+    }
 
     if (!params.format && (
         isWrongFormat
@@ -495,6 +503,70 @@ function createBlurhashResponse(hash, width, height, punch) {
 
     new Uint8Array(buffer, 54).set(pixels);
     return new Response(buffer, { headers: { 'Content-Type': 'image/bmp', 'Content-Length': String(totalSize), 'Cache-Control': `public, max-age=${SW_CONFIG.ttl['blurhash']}, immutable`, 'Date': new Date().toUTCString() } });
+}
+
+async function getImageDimensions(blob, skipFallback = false) {
+    // Read first 32KB to cover most headers (including WebP/JPEG extended chunks)
+    const headerBuffer = await blob.slice(0, 32768).arrayBuffer();
+    const view = new DataView(headerBuffer);
+
+    // PNG
+    if (view.getUint32(0) === 0x89504E47) {
+        return { width: view.getUint32(16), height: view.getUint32(20) };
+    }
+
+    // GIF
+    if (view.getUint32(0) === 0x47494638) { // "GIF8"
+        return { width: view.getUint16(6, true), height: view.getUint16(8, true) };
+    }
+
+    // JPEG
+    if (view.getUint16(0) === 0xFFD8) {
+        let offset = 2;
+        while (offset < view.byteLength - 8) {
+            const marker = view.getUint16(offset);
+            offset += 2;
+            // SOF0 - SOF15 markers (excluding DHT, JPG, DAC)
+            if ((marker >= 0xFFC0 && marker <= 0xFFC3) || (marker >= 0xFFC5 && marker <= 0xFFC7) || 
+                (marker >= 0xFFC9 && marker <= 0xFFCB) || (marker >= 0xFFCD && marker <= 0xFFCF)) {
+                return {
+                    height: view.getUint16(offset + 3),
+                    width: view.getUint16(offset + 5)
+                };
+            }
+            offset += view.getUint16(offset);
+        }
+    }
+
+    // WebP
+    if (view.getUint32(0) === 0x52494646 && view.getUint32(8) === 0x57454250) { // "RIFF" ... "WEBP"
+        const format = view.getUint32(12);
+        if (format === 0x56503820) { // VP8 lossy
+            return { width: view.getUint16(26, true) & 0x3FFF, height: view.getUint16(28, true) & 0x3FFF };
+        }
+        if (format === 0x5650384C) { // VP8L lossless
+            const b1 = view.getUint8(21), b2 = view.getUint8(22), b3 = view.getUint8(23), b4 = view.getUint8(24);
+            return {
+                width: 1 + (((b2 & 0x3F) << 8) | b1),
+                height: 1 + (((b4 & 0xF) << 10) | (b3 << 2) | ((b2 & 0xC0) >> 6))
+            };
+        }
+        if (format === 0x56503858) { // VP8X extended
+            const width = 1 + (view.getUint8(24) | (view.getUint8(25) << 8) | (view.getUint8(26) << 16));
+            const height = 1 + (view.getUint8(27) | (view.getUint8(28) << 8) | (view.getUint8(29) << 16));
+            return { width, height };
+        }
+    }
+
+    console.log('[DEBUG] binary structure is non-standard');
+    
+    if (skipFallback) return { width: 0, height: 0 };
+
+    // Fallback if binary structure is non-standard
+    const fallbackBmp = await createImageBitmap(blob);
+    const size = { width: fallbackBmp.width, height: fallbackBmp.height };
+    fallbackBmp.close();
+    return size;
 }
 
 async function resizeBlobImage(blob, options) {
