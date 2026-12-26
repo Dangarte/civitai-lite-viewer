@@ -527,7 +527,7 @@ async function getImageDimensions(blob, skipFallback = false) {
             const marker = view.getUint16(offset);
             offset += 2;
             // SOF0 - SOF15 markers (excluding DHT, JPG, DAC)
-            if ((marker >= 0xFFC0 && marker <= 0xFFC3) || (marker >= 0xFFC5 && marker <= 0xFFC7) || 
+            if ((marker >= 0xFFC0 && marker <= 0xFFC3) || (marker >= 0xFFC5 && marker <= 0xFFC7) ||
                 (marker >= 0xFFC9 && marker <= 0xFFCB) || (marker >= 0xFFCD && marker <= 0xFFCF)) {
                 return {
                     height: view.getUint16(offset + 3),
@@ -559,7 +559,7 @@ async function getImageDimensions(blob, skipFallback = false) {
     }
 
     console.log('[DEBUG] binary structure is non-standard');
-    
+
     if (skipFallback) return { width: 0, height: 0 };
 
     // Fallback if binary structure is non-standard

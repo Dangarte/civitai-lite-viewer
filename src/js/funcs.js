@@ -49,8 +49,7 @@ function whenImageSettles(img) {
 }
 
 function animateElement(element, options) {
-    const { keyframes, framescount, timing = {}, duration, delay, easing, fill, timeline = document.timeline } = options;
-    if (framescount !== undefined) timing.number = framescount;
+    const { keyframes, timing = {}, duration, delay, easing, fill, timeline = document.timeline } = options;
     if (duration !== undefined) timing.duration = duration;
     if (delay !== undefined) timing.delay = delay;
     if (easing !== undefined) timing.easing = easing;
@@ -1187,10 +1186,7 @@ class ImageGenerationPromptAnalyzer {
             yearRegex: /year \d{4}/iy,
             artistRegex: /by [^,():<>\n]+/iy,
             qualityRegex: /(?:best|good|normal|low|bad|worst) quality/iy,
-            staticKeywords: new Set([
-                'masterpiece', 'sensitive', 'explicit', 
-                'safe', 'nsfw', 'newest', 'recent', 'early', 'mid', 'old'
-            ]),
+            staticKeywords: new Set([ 'masterpiece', 'sensitive', 'explicit', 'safe', 'nsfw', 'newest', 'recent', 'early', 'mid', 'old' ]),
             matchKeyword(text, pos) {
                 const char = text[pos];
                 const lowerChar = char.toLowerCase();
@@ -1234,10 +1230,7 @@ class ImageGenerationPromptAnalyzer {
             yearRegex: /year \d{4}/iy,
             artistRegex: /@[^,():<>\n]+/iy,
             qualityRegex: /(?:best|good|normal|low|worst) quality/iy,
-            staticKeywords: new Set([
-                'masterpiece', 'sensitive', 'explicit', 
-                'safe', 'nsfw', 'newest', 'recent', 'early', 'mid', 'old'
-            ]),
+            staticKeywords: new Set([ 'masterpiece', 'sensitive', 'explicit', 'safe', 'nsfw', 'newest', 'recent', 'early', 'mid', 'old' ]),
             matchKeyword(text, pos) {
                 const char = text[pos];
                 const lowerChar = char.toLowerCase();
@@ -1416,7 +1409,7 @@ class ImageGenerationPromptAnalyzer {
         // LoRA Tag '<lora:...>'
         rules[60] = (ctx) => {
             if (!ctx.text.startsWith('<lora:', ctx.pos)) return false;
-            
+
             const endPos = ctx.text.indexOf('>', ctx.pos);
             if (endPos === -1) return false;
 
@@ -1467,7 +1460,7 @@ class ImageGenerationPromptAnalyzer {
 
         while (end < len) {
             const code = text.charCodeAt(end);
-            const isWordChar = 
+            const isWordChar =
                 (code >= 65 && code <= 90)  || // A-Z
                 (code >= 97 && code <= 122) || // a-z
                 (code >= 48 && code <= 57)  || // 0-9
@@ -1510,7 +1503,7 @@ class ImageGenerationPromptAnalyzer {
         if (!codeElement) return;
 
         const config = this.#modelConfigs[baseModel] || this.#modelConfigs.default;
-        
+
         const text = codeElement.textContent
             .replace(/(,)(?!\s)/g, '$1 ')
             .replace(/\s+/g, ' ')

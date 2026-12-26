@@ -3,9 +3,9 @@
 
 
 const CONFIG = {
-    version: 53,
-    updated: '2026-09-25T12:00:00.000Z',
-    extensionVertsion: 5,
+    version: 54,
+    updated: '2026-12-26T12:00:00.000Z',
+    extensionVertsion: 6,
     logo: 'src/icons/logo.svg',
     title: 'CivitAI Lite Viewer',
     civitai_url: 'https://civitai.red', // (green -> com, com -> red)
@@ -134,7 +134,7 @@ const CONFIG = {
                 // "+5262|3852+112481" // "solo" or "solo focus" and "graphic male nudity"
             ]
         },
-        unpopularModels: [ 'SD 1.4', 'SD 1.5', 'SD 1.5 LCM', 'SD 1.5 Hyper', 'SD 2.0', 'SD 2.0 768', 'SD 2.1', 'SD 2.1 768', 'SD 2.1 Unclip', 'SD 3', 'SD 3.5', 'SD 3.5 Large', 'SD 3.5 Large Turbo', 'SD 3.5 Medium', 'SDXL 0.9', 'SDXL 1.0 LCM', 'SDXL Distilled', 'SDXL Hyper', 'SDXL Lightning', 'SDXL Turbo', 'Hunyuan 1', '', 'Pony V7', 'CogVideoX', 'SVD', 'SVD XT', 'AuraFlow', 'Chroma', 'Kolors', 'Lumina', 'LTXV', 'LTXV2', 'Mochi', 'ODOR', 'PixArt E', 'PixArt a', 'Playground v2', 'Wan Video','Wan Video 1.3B t2v', 'Wan Video 14B i2v 480p', 'Wan Video 14B i2v 720p', 'Wan Video 14B t2v', 'Stable Cascade', 'HiDream', 'HiDream-O1', 'Flux.1 D', 'Flux.1 S', 'Flux.2 D', 'Flux.1 Kontext', 'Lens', 'Hunyuan Video' ]
+        unpopularModels: [ 'SD 1.4', 'SD 1.5', 'SD 1.5 LCM', 'SD 1.5 Hyper', 'SD 2.0', 'SD 2.0 768', 'SD 2.1', 'SD 2.1 768', 'SD 2.1 Unclip', 'SD 3', 'SD 3.5', 'SD 3.5 Large', 'SD 3.5 Large Turbo', 'SD 3.5 Medium', 'SDXL 0.9', 'SDXL 1.0 LCM', 'SDXL Distilled', 'SDXL Hyper', 'SDXL Lightning', 'SDXL Turbo', 'Hunyuan 1', 'Pony V7', 'CogVideoX', 'SVD', 'SVD XT', 'AuraFlow', 'Chroma', 'Kolors', 'Lumina', 'LTXV', 'LTXV2', 'Mochi', 'ODOR', 'PixArt E', 'PixArt a', 'Playground v2', 'Wan Video','Wan Video 1.3B t2v', 'Wan Video 14B i2v 480p', 'Wan Video 14B i2v 720p', 'Wan Video 14B t2v', 'Stable Cascade', 'HiDream', 'HiDream-O1', 'Flux.1 D', 'Flux.1 S', 'Flux.2 D', 'Flux.1 Kontext', 'Lens', 'Lens Turbo', 'Hunyuan Video', 'Reve' ]
     },
     userGroups: {
         // civ_bot = civitai bot (challanges, contest, etc.)
@@ -154,23 +154,14 @@ const SETTINGS = {
     language: 'en',
     theme: 'default',
     autoplay: false,
-    checkpointType: 'All',
-    types: [ 'Checkpoint' ],
-    sort: 'Highest Rated',
-    sort_images: 'Most Reactions',
-    sort_articles: 'Recently Updated',
-    period: 'Month',
-    period_images: 'Month',
-    period_articles: 'AllTime',
-    baseModels: [],
-    image_types: [],
-    baseModels_images: [],
     blackListTags: [],
     blackListUserIds: [],
     blackListTagIds: [],
     hideUnpopularModels: true, // Hide unpopular models from selector list
     hideClosedModels: true,    // Hide closed (api-only) models from selector list
     hideEarlyAccess: false,    // Hide models in "Early Access"
+    cleanModelNames: false,    // Clear model names (crop out arch spam from lora names)
+    collapseTurbo: true,
     nsfw: true,
     nsfwLevel: 'Mature',
     browsingLevel: 4,
@@ -222,6 +213,8 @@ class CivitaiPublicAPI {
 
     static IMAGE_CDN_ROOT = "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA";
 
+    static __moderatorUserIds = new Set(Object.keys(CONFIG.userGroups).map(id => Number(id)).filter(id => CONFIG.userGroups[id].startsWith('civ_')));
+
     constructor(baseURL = CONFIG.api_url) {
         this.baseURL = baseURL;
     }
@@ -258,6 +251,7 @@ class CivitaiPublicAPI {
             sort = '',
             period = '',
             rating = '',
+            ids = [],
             favorites = false,
             hidden = false,
             primaryFileOnly = false, // Doesn't do anything without a token
@@ -272,7 +266,7 @@ class CivitaiPublicAPI {
         if (tag) url.searchParams.append('tag', tag);
         if (username) url.searchParams.append('username', username);
         if (types.length > 0) url.searchParams.append('types', types.join(','));
-        if (baseModels.length > 0) url.searchParams.append('baseModels', baseModels);
+        if (baseModels.length > 0) for (const b of baseModels) url.searchParams.append('baseModels', b);
         if (checkpointType !== 'All') url.searchParams.append('checkpointType', checkpointType);
         if (sort) url.searchParams.append('sort', sort);
         if (period) url.searchParams.append('period', period);
@@ -280,17 +274,21 @@ class CivitaiPublicAPI {
         if (favorites) url.searchParams.append('favorites', 'true');
         if (hidden) url.searchParams.append('hidden', 'true');
         if (nsfw) url.searchParams.append('nsfw', nsfw);
+        if (ids && Array.isArray(ids) && ids.length) url.searchParams.append('ids', ids.map(id => Number(id)).join(','));
         // if (primaryFileOnly) url.searchParams.append('primaryFileOnly', 'true'); // (see above)
         // if (browsingLevel) url.searchParams.append('browsingLevel', browsingLevel); // ERROR: (see above)
         if (status) url.searchParams.append('status', status);
 
         const data = await this.#getJSON({ url, target: 'models' });
 
-        if (data.items && Array.isArray(data.items) && data.items[0]?.tags) {
+        if (data.items && Array.isArray(data.items)) {
             for (const model of data.items) {
-                const normalizedTags = CivitaiPublicAPI._normalizeTags(model.tags);
-                model.tags = normalizedTags.tags;
-                model.tagIds = normalizedTags.tagIds;
+                model.creator = model.creator ? CivitaiPublicAPI._prepareUserBlock({ id: model.creator.id ?? model.userId, ...model.creator }) : {};
+                if (model.tags && Array.isArray(model.tags)) {
+                    const normalizedTags = CivitaiPublicAPI._normalizeTags(model.tags);
+                    model.tags = normalizedTags.tags;
+                    model.tagIds = normalizedTags.tagIds;
+                }
             }
         }
 
@@ -309,7 +307,8 @@ class CivitaiPublicAPI {
             type = '',
             tags = [],
             types = [], // convert from private api
-            nsfw = false,
+            baseModels = [],
+            browsingLevel,
             hidden = false,
             withMeta = false,
             withTags = false,
@@ -320,6 +319,7 @@ class CivitaiPublicAPI {
 
         const url = new URL(`${this.baseURL}/images`);
         url.searchParams.append('limit', limit);
+        url.searchParams.append('browsingLevel', '31');
         if (cursor) url.searchParams.append('cursor', cursor);
 
         if (username) url.searchParams.append('username', username);
@@ -331,18 +331,19 @@ class CivitaiPublicAPI {
         if (hidden) url.searchParams.append('hidden', 'true');
         if (type || types.length) url.searchParams.append('type', type || types[0]);
         if (tags.length > 0 && !tags.some(t => typeof t !== 'number' || isNaN(t))) url.searchParams.append('tags', tags.join(','));
-        if (nsfw) url.searchParams.append('nsfw', nsfw);
+        if (baseModels.length > 0) url.searchParams.append('baseModels', baseModels.join(','));
         if (withMeta) url.searchParams.append('withMeta', 'true');
         if (withTags) url.searchParams.append('withTags', 'true');
         if (requiringMeta) url.searchParams.append('requiringMeta', 'true');
 
         const data = await this.#getJSON({ url, target: 'images' });
 
-        for (const media of data.items) {
-            const normalizedTags = CivitaiPublicAPI._normalizeTags(media.tags);
-            media.tags = normalizedTags.tags;
-            media.tagIds = normalizedTags.tagIds;
-        }
+        return {
+            items: CivitaiPublicAPI._convertImages(data.items, browsingLevel),
+            metadata: {
+                nextCursor: !data.metadata || data.metadata.nextCursor === -1 ? null : data.metadata.nextCursor
+            }
+        };
 
         return data;
     }
@@ -372,9 +373,12 @@ class CivitaiPublicAPI {
 
         const data = await this.#getJSON({ url, target: 'model info' });
 
-        const normalizedTags = CivitaiPublicAPI._normalizeTags(data.tags);
-        data.tags = normalizedTags.tags;
-        data.tagIds = normalizedTags.tagIds;
+        data.creator = data.creator ? CivitaiPublicAPI._prepareUserBlock({ id: data.creator.id ?? data.userId, ...data.creator }) : {};
+        if (data.tags && Array.isArray(data.tags)) {
+            const normalizedTags = CivitaiPublicAPI._normalizeTags(data.tags);
+            data.tags = normalizedTags.tags;
+            data.tagIds = normalizedTags.tagIds;
+        }
 
         return data;
     }
@@ -411,13 +415,16 @@ class CivitaiPublicAPI {
 
         const data = await this.#getJSON({ url, target: 'articles' });
 
-        if (data.items && Array.isArray(data.items) && data.items[0]?.tags) {
+        if (data.items && Array.isArray(data.items)) {
             for (const article of data.items) {
                 article.coverImage = CivitaiPublicAPI._prepareMedia(article.coverImage);
                 article.user = CivitaiPublicAPI._prepareUserBlock(article.user);
-                const normalizedTags = CivitaiPublicAPI._normalizeTags(article.tags);
-                article.tags = normalizedTags.tags;
-                article.tagIds = normalizedTags.tagIds;
+                if (article.tags && Array.isArray(article.tags)) {
+                    if (!article.category) article.category = article.tags.find(t => t.isCategory)?.name || 'misc';
+                    const normalizedTags = CivitaiPublicAPI._normalizeTags(article.tags);
+                    article.tags = normalizedTags.tags;
+                    article.tagIds = normalizedTags.tagIds;
+                }
             }
         }
 
@@ -432,6 +439,13 @@ class CivitaiPublicAPI {
         data.coverImage = CivitaiPublicAPI._prepareMedia(data.coverImage);
         data.user = CivitaiPublicAPI._prepareUserBlock(data.user);
         data.stats = CivitaiPublicAPI._prepareStats(data.stats);
+
+        if (data.tags && Array.isArray(data.tags)) {
+            if (!data.category) data.category = data.tags.find(t => t.isCategory)?.name || 'misc';
+            const normalizedTags = CivitaiPublicAPI._normalizeTags(data.tags);
+            data.tags = normalizedTags.tags;
+            data.tagIds = normalizedTags.tagIds;
+        }
 
         return data;
     }
@@ -454,15 +468,6 @@ class CivitaiPublicAPI {
         return {};
     }
 
-    async fetchComments_v1(options = {}) {
-        return {
-            items: [],
-            metadata: {
-                nextCursor: null
-            }
-        };
-    }
-
     async fetchComments(options = {}) {
         return {
             items: [],
@@ -472,8 +477,12 @@ class CivitaiPublicAPI {
         };
     }
 
-    async fetchComment(id) {
+    async fetchComment(options = {}) {
         return {};
+    }
+
+    async fetchStickers(ids) {
+        return [];
     }
 
     async fetchVotableTags(id, type) {
@@ -516,13 +525,18 @@ class CivitaiPublicAPI {
         return `${this.IMAGE_CDN_ROOT}/${urlId}/width=${width}/${itemId}${type === 'image' ? '.jpeg' : '.mp4'}`; // .jpeg or .mp4 - otherwise cf will return "cf-cache-status DYNAMIC"
     }
 
-    static _convertImages(items, browsingLevel) {
+    static _convertImages(items, browsingLevel, skipNSFWLevelFilter = false) {
         const hideMinor = browsingLevel >= 2;
+        const filterNSFW = !skipNSFWLevelFilter;
         const resultItems = [];
 
         for (const item of items) {
             if (hideMinor && item.minor) continue; // 2 = Soft. Hide all minors if browsingLevel is Soft+
-            // if (item.nsfwLevel > browsingLevel) continue; // Hide all above current browsingLevel level. DISABLED: The page needs to be able to show that there is something there, even if it is filtered out
+
+            const nsfwLevel = typeof item.nsfwLevel === 'number' ? item.nsfwLevel : typeof item.browsingLevel === 'number' ? item.browsingLevel : 0;
+
+            // Hide all above current browsingLevel level
+            if (filterNSFW && nsfwLevel > browsingLevel) continue;
 
             // Hide broken images
             if (!item.width || !item.height) {
@@ -545,6 +559,9 @@ class CivitaiPublicAPI {
                 if (item.modelVersionId) civitaiResources.push({ modelVersionId: item.modelVersionId });
             }
 
+            const user = item.user || {};
+            if (!user.username && item.username) user.username = item.username;
+
             const normalizedTags = this._normalizeTags(item.tagIds || item.tags);
             const newItem = {
                 id: item.id,
@@ -555,15 +572,15 @@ class CivitaiPublicAPI {
                     civitaiResources: civitaiResources,
                 } : null,
                 postId: item.postId,
-                userId: item.user?.id,
-                username: item.user?.username || '[username]',
+                userId: user?.id,
+                username: user?.username || '[username]',
                 tags: normalizedTags.tags,
                 tagIds: normalizedTags.tagIds,
                 url: !item.url || item.url?.startsWith('https:') ? item.url : this._convertUrlIdToUrl({ urlId: item.url, type: item.type, itemId: item.id, width: 450 }),
                 width: item.width,
                 height: item.height,
                 nsfwLevel: item.nsfwLevel,
-                browsingLevel: item.nsfwLevel,
+                browsingLevel: nsfwLevel,
                 type: item.type,
                 createdAt: item.createdAt,
                 publishedAt: item.publishedAt,
@@ -619,22 +636,22 @@ class CivitaiPublicAPI {
     static _prepareUserBlock(user) {
         if (!user || typeof user !== 'object') return {};
 
+        const isModerator = user.isModerator || this.__moderatorUserIds.has(user.id) || false;
+
         if (user.deletedAt) {
             return {
                 id: user.id,
-                isModerator: user.isModerator || false,
+                isModerator: isModerator,
                 deletedAt: user.deletedAt,
                 username: '[deleted]'
             };
         }
 
-        const hasModeratorCosmetics = user.cosmetics?.some(c => c.cosmeticId === 5);
-
         const urlId = user.profilePicture?.url || user.image;
 
         return {
             id: user.id,
-            isModerator: user.isModerator || hasModeratorCosmetics || false,
+            isModerator: isModerator,
             username: user.username || '[username]',
             image: !urlId || urlId?.startsWith('https:') ? urlId : this._convertUrlIdToUrl({ urlId: urlId, type: 'image', itemId: user.username ? encodeURIComponent(user.username) : user.id, width: 96 }),
             imageMeta: user.profilePicture ? {
@@ -1086,8 +1103,6 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
             combineWithPublicData = false // Needed to get model version statistics
         } = options;
 
-        const publicOptions = combineWithPublicData ? {...options, limit: options.limit * 2} : null;
-
         const input = {
             json: {
                 periodMode: 'published',
@@ -1110,16 +1125,26 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
         if (query) input.json.query = query;
         if (tag) input.json.tag = tag;
         if (baseModels?.length > 0) input.json.baseModels = baseModels;
-
-        const [ data, dataPublic ] = await Promise.all([
-            this.#getJSON({ route: 'model.getAll', params: { input }, target: 'models' }),
-            combineWithPublicData ? super.fetchModels(publicOptions) : Promise.resolve({})
-        ]);
+        const data = await this.#getJSON({ route: 'model.getAll', params: { input }, target: 'models' });
 
         const dataPublicModelsById = new Map();
-        if (dataPublic.items && Array.isArray(dataPublic.items)) {
-            for (const model of dataPublic.items) {
-                dataPublicModelsById.set(model.id, model);
+        if (combineWithPublicData && data.items?.length) {
+            const modelIds = data.items.map(item => item.id);
+
+            const chunkSize = 100;
+            const chunks = [];
+            for (let i = 0; i < modelIds.length; i += chunkSize) {
+                chunks.push(modelIds.slice(i, i + chunkSize));
+            }
+
+            const publicResponses = await Promise.all(chunks.map(idsChunk => super.fetchModels({ ids: idsChunk, limit: chunkSize, nsfw: true, earlyAccess: true })));
+
+            for (const res of publicResponses) {
+                if (Array.isArray(res?.items)) {
+                    for (const model of res.items) {
+                        dataPublicModelsById.set(model.id, model);
+                    }
+                }
             }
         }
 
@@ -1142,7 +1167,7 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
                 let hasPrivateVersion = false;
                 for (const modelVersion of modelVersions) {
                     if (modelVersion.id === version.id) {
-                        modelVersion.images = CivitaiPublicAPI._convertImages(item.images, browsingLevel);
+                        modelVersion.images = CivitaiPublicAPI._convertImages(item.images, browsingLevel, true);
                         modelVersion.availability = version.availability;
                         modelVersion.earlyAccessDeadline = item.earlyAccessDeadline;
                         modelVersion.hasActivePaidAccess = item.hasActivePaidAccess;
@@ -1154,7 +1179,7 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
                     modelVersions.unshift({
                         id: version.id,
                         name: version.name,
-                        images: CivitaiPublicAPI._convertImages(item.images, browsingLevel),
+                        images: CivitaiPublicAPI._convertImages(item.images, browsingLevel, true),
                         availability: version.availability,
                         earlyAccessDeadline: item.earlyAccessDeadline,
                         hasActivePaidAccess: item.hasActivePaidAccess,
@@ -1170,7 +1195,7 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
                 modelVersions.push({
                     id: version.id,
                     name: version.name,
-                    images: CivitaiPublicAPI._convertImages(item.images, browsingLevel),
+                    images: CivitaiPublicAPI._convertImages(item.images, browsingLevel, true),
                     availability: version.availability,
                     earlyAccessDeadline: item.earlyAccessDeadline,
                     hasActivePaidAccess: item.hasActivePaidAccess,
@@ -1279,7 +1304,7 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
                     modelId: version.modelId,
                     name: version.name,
                     files: this.#convertFiles(version.files, 'models'),
-                    images: images ? CivitaiPublicAPI._convertImages(images, 32) : null,
+                    images: images ? CivitaiPublicAPI._convertImages(images, 32, true) : null,
                     description: version.description,
                     availability: version.earlyAccessConfig ? 'EarlyAccess' : version.availability,
                     earlyAccessConfig: version.earlyAccessConfig,
@@ -1368,6 +1393,9 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
                 route: 'image.getGenerationData',
                 params: { input },
                 target: `image generation data (id: ${id})`
+            }).catch(error => {
+                if (error?.message === 'Sign in to see generation data') return { error: error.message };
+                throw error;
             })
         ]);
 
@@ -1386,7 +1414,7 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
             username: image.user?.username,
             user: CivitaiPublicAPI._prepareUserBlock(image.user),
             stats: CivitaiPublicAPI._prepareStats(image.stats),
-            meta: generation?.meta || image.meta || null,
+            meta: generation?.meta || image.meta || (generation?.error ? { error: generation?.error } : '') || null,
             tags: normalizedTags.tags,
             tagIds: normalizedTags.tagIds,
             resources: image.resources ?? []
@@ -1424,57 +1452,18 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
             parentId: comment.parentId ?? null,
             threadId: comment.threadId ?? null,
             nsfw: comment.nsfw,
-            reactions: comment.reactions?.map(r => {
-                return {
-                    id: r.id ?? null,
-                    reaction: r.reaction,
-                    userId: r.userId ?? r.user?.id,
-                    username: r.user?.username ?? undefined
-                };
-            }) || [],
+            replyCount: comment.replyCount ?? null,
+            reactions: comment.reactions,
             user: CivitaiPublicAPI._prepareUserBlock(comment.user),
         };
 
         if (comment._count) result.commentsCount = comment._count.comments || 0;
+        else if (result.replyCount) result.commentsCount = result.replyCount;
         if (comment.comments) result.comments = comment.comments.map(c => this.#parseComment(c));
 
         return result;
     }
 
-    async fetchComments_v1(options = {}) {
-        const {
-            limit = 8, // 0 ... ?
-            cursor,
-            modelId,
-            sort = 'Newest',
-            period = '',
-        } = options;
-
-        const input = {
-            json: {
-                // authed: true,
-                cursor
-            }
-        };
-
-        if (period) input.json.period = period;
-        if (sort) input.json.sort = sort.toLowerCase();
-        if (limit) input.json.limit = Math.min(limit, 100);
-        if (modelId) input.json.modelId = +modelId;
-
-        const data = await this.#getJSON({ route: 'comment.getAll', params: { input }, target: 'comments' });
-
-        return {
-            items: data.comments.map(c => this.#parseComment(c)),
-            metadata: {
-                nextCursor: data.nextCursor === -1 ? null : data.nextCursor
-            }
-        };
-    }
-
-    // commentv2.getInfinite doesn't return the number of replies...
-    // and you have to spam 20 (or however many comments came in) requests to find out
-    // if there are any replies at all and how many there are...
     async fetchComments(options = {}) {
         const {
             limit = 8, // 0 ... ?
@@ -1482,12 +1471,9 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
             entityId,
             entityType,
             sort = 'Newest',
+            direction = 'forward',
             period = '',
         } = options;
-
-        if (entityType === 'model') {
-            return this.fetchComments_v1({...options, modelId: entityId});
-        }
 
         const input = {
             json: {
@@ -1497,12 +1483,13 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
         };
 
         if (period) input.json.period = period;
-        if (sort) input.json.sort = sort;
         if (limit) input.json.limit = Math.min(limit, 100);
+        input.json.sort = sort;
+        input.json.direction = direction;
         input.json.entityId = +entityId;
         input.json.entityType = entityType;
 
-        const data = await this.#getJSON({ route: 'commentv2.getInfinite', params: { input }, target: 'comments' });
+        const data = await this.#getJSON({ route: 'commentv3.getSection', params: { input }, target: 'comments' });
 
         return {
             items: data.comments.map(c => this.#parseComment(c)),
@@ -1512,17 +1499,53 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
         };
     }
 
-    async fetchComment(id) {
+    async fetchStickers(ids) {
         const input = {
             json: {
                 // authed: true,
-                id: Number(id)
+                ids
             }
         };
 
-        const comment = await this.#getJSON({ route: 'comment.getById', params: { input }, target: `comment (id: ${id})` });
+        const data = await this.#getJSON({ route: 'cosmetic.getSticker', params: { input }, target: 'stickers' });
 
-        return this.#parseComment(comment);
+        return data.map(s => {
+            return {
+                id: s.id,
+                name: s.name,
+                url: !s.url || s.url?.startsWith('https:') ? s.url : CivitaiPublicAPI._convertUrlIdToUrl({ urlId: s.url, type: 'image', itemId: s.id, width: 128 }),
+                slug: s.slug,
+                animated: s.animated,
+            };
+        });
+    }
+
+    async fetchComment(options = {}) {
+        const {
+            id,
+            entityId,
+            entityType,
+            sort = 'Oldest',
+        } = options;
+        const input = {
+            json: {
+                // authed: true,
+                commentId: Number(id),
+                entityType,
+                entityId,
+                sort
+            }
+        };
+
+        const data = await this.#getJSON({ route: 'commentv3.getThread', params: { input }, target: `comment (id: ${id})` });
+
+        const comment = this.#parseComment(data.comment);
+        if (!comment.comments) {
+            const comments = data.replies?.comments;
+            if (comments) comment.comments = comments.map(c => this.#parseComment(c));
+        }
+
+        return comment;
     }
 
     async fetchVotableTags(id, type) {
@@ -1541,6 +1564,7 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
 }
 
 
+// TODO: https://github.com/civitai/civitai/tree/main/src/pages/api/v1/comics need?
 // TODO: Migrate this to the new architecture.
 //       (Creating a controller for the navigation state will be problematic with this piece... of the massive class)
 // TODO: Move button "Open CivitAI" to footer? or where? looks bad in current place.
@@ -1568,6 +1592,7 @@ class Controller {
         articles: new Map(),        // articles
         collections: new Map(),     // collections
         modelVersions: new Map(),   // model versions
+        stickers: new Map(),        // stickers in comments
         history: new Map(),         // History cache (for fast back and forth)
         badPosters: new Set()       // List of bad video poster urls (can't resolve poster)
     };
@@ -1608,6 +1633,7 @@ class Controller {
             'Pony V7',
             'Qwen',
             'Qwen 2.1',
+            'Qwen 2.1 Turbo',
             'SD 1.4',
             'SD 1.5',
             'SD 1.5 Hyper',
@@ -1643,23 +1669,31 @@ class Controller {
             'ZImageTurbo',
             'ZImageBase',
             'Anima',
+            'Anima Turbo',
             'Ernie',
+            'Ernie Turbo',
             'ACE Audio',
             'Lens',
+            'Lens Turbo',
             'Ideogram 4.0',
+            'Ideogram 4.6', // No weights on civitai? https://huggingface.co/ideogram-ai/Ideogram-4.6-dev
             'Boogu',
+            'Boogu Turbo',
             'Krea 2',
             'Krea 2 Turbo',
             // 'Krea 3', // no weights now (below in list)
             'MOSS Image',
-            'MOSS Image Base',
+            'MOSS Image Turbo',
             'Ming Image Design 0.1',
             'Ming Image Design Layer 0.1',
             'MageFlow',
+            'MageFlow Turbo',
             'MiniMax H3',
             'MiniMax Music 3',
             'YuE2',
-            'Sonilo',
+            'Fibo 2.0',
+            'Fibo 2.0 Turbo',
+            'MiniMax H3 Image',
 
             // 0 models on site
             // 'PolyGen',
@@ -1667,6 +1701,7 @@ class Controller {
             // 'Hunyuan3D',
             // 'Pixal3D',
             // 'Trellis.2',
+            // 'Seed Audio',
 
             // API-only models
             'Wan Video 2.5 I2V',
@@ -1674,6 +1709,7 @@ class Controller {
             'Wan Image 2.7',
             'Wan Video 2.7',
             'Wan Video 3.0',
+            'HappyWan', // Wan Video 4.0
             'Qwen 2',
             'Qwen 3',
             'Vidu Q1',
@@ -1690,10 +1726,13 @@ class Controller {
             'Reve',
             'Grok',
             'Muse Image',
+            'Muse Video',
             'Flux 3 Video',
             'Flux.3',
             'Ideogram 4.5',
             'Krea 3', // no weights now
+            'Gemini Omni',
+            'Sonilo',
 
             'Other'
         ],
@@ -1754,56 +1793,57 @@ class Controller {
             'Wan Video 2.5 I2V': 'Wan 2.5 I2V',
             'HiDream': 'HiD',
             'HiDream-O1': 'HiD-O1',
-            'ZImageTurbo': 'ZIT',
-            'ZImageBase': 'ZI',
+            'ZImageTurbo': 'ZImage',
+            'ZImageBase': 'ZImage',
             'MiniMax H3': 'H3',
+            'MiniMax H3 Image': 'H3 Image',
             'MiniMax Music 3': 'H3 Music',
             'Ming Image Design 0.1': 'Ming 0.1',
             'Ming Image Design Layer 0.1': 'Ming 0.1 Layer',
             'MOSS Image': 'MOSS',
-            'MOSS Image Base': 'MOSS Base',
+            'MOSS Image Turbo': 'MOSS',
         },
-        // TODO: add tag 'edit', 'layer'
         tags: {
             'AuraFlow': ['image', 'weights', 'fal-ai', 'multilingual'],
-            'Chroma': ['image', 'weights', 'multilingual'],
+            'Chroma': ['image', 'weights', 'uncensored', 'lodestones', 'community', 'multilingual'],
             'CogVideoX': ['video', 'weights', 'zhipu-ai', 'multilingual'],
-            'Flux.1 D': ['image', 'weights', 'black-forest-labs', 'multilingual', 'dev'],
-            'Flux.1 Kontext': ['image', 'weights', 'black-forest-labs', 'multilingual'],
-            'Flux.1 Krea': ['image', 'weights', 'black-forest-labs', 'multilingual'],
-            'Flux.1 S': ['image', 'weights', 'black-forest-labs', 'multilingual', 'schnell'],
-            'Flux.2 D': ['image', 'weights', 'black-forest-labs', 'multilingual', 'dev'],
-            'Flux.2 Klein 9B': ['image', 'weights', 'black-forest-labs', 'multilingual'],
-            'Flux.2 Klein 9B-base': ['image', 'weights', 'black-forest-labs', 'multilingual'],
-            'Flux.2 Klein 4B': ['image', 'weights', 'black-forest-labs', 'multilingual'],
-            'Flux.2 Klein 4B-base': ['image', 'weights', 'black-forest-labs', 'multilingual'],
-            'Flux 3 Video': ['video', 'closed', 'black-forest-labs', 'multilingual'],
-            'Flux.3': ['image', 'closed', 'black-forest-labs', 'multilingual'],
-            'Flux.3 Klein': ['image', 'weights', 'black-forest-labs', 'multilingual'],
-            'Flux.3 Klein-base': ['image', 'weights', 'black-forest-labs', 'multilingual'],
-            'HiDream': ['image', 'weights', 'chinese'],
-            'HiDream-O1': ['image', 'weights', 'hidream.ai', 'multilingual'],
+            'Flux.1 D': ['image', 'weights', 'black-forest-labs', 'multilingual', 'dev', 'censored'],
+            'Flux.1 Kontext': ['image', 'weights', 'black-forest-labs', 'multilingual', 'censored', 'edit'],
+            'Flux.1 Krea': ['image', 'weights', 'black-forest-labs', 'multilingual', 'censored'],
+            'Flux.1 S': ['image', 'weights', 'black-forest-labs', 'multilingual', 'schnell', 'censored'],
+            'Flux.2 D': ['image', 'weights', 'black-forest-labs', 'multilingual', 'dev', 'censored', 'edit'],
+            'Flux.2 Klein 9B': ['image', 'weights', 'black-forest-labs', 'multilingual', 'censored', 'edit'],
+            'Flux.2 Klein 9B-base': ['image', 'weights', 'black-forest-labs', 'multilingual', 'censored', 'edit'],
+            'Flux.2 Klein 4B': ['image', 'weights', 'black-forest-labs', 'multilingual', 'censored', 'edit'],
+            'Flux.2 Klein 4B-base': ['image', 'weights', 'black-forest-labs', 'multilingual', 'censored', 'edit'],
+            'Flux 3 Video': ['video', 'closed', 'black-forest-labs', 'censored', 'multilingual'],
+            'Flux.3': ['image', 'closed', 'black-forest-labs', 'censored', 'multilingual', 'edit'],
+            'Flux.3 Klein': ['image', 'weights', 'black-forest-labs', 'censored', 'multilingual', 'edit'],
+            'Flux.3 Klein-base': ['image', 'weights', 'black-forest-labs', 'censored', 'multilingual', 'edit'],
+            'HiDream': ['image', 'weights', 'hidream.ai', 'multilingual'],
+            'HiDream-O1': ['image', 'weights', 'hidream.ai', 'multilingual', 'edit'],
             'Hunyuan 1': ['image', 'weights', 'tencent', 'multilingual'],
             'Hunyuan Video': ['video', 'weights', 'tencent', 'multilingual'],
             'Illustrious': ['image', 'weights', 'sdxl', 'community', 'uncensored'],
             'NoobAI': ['image', 'weights', 'sdxl', 'community', 'uncensored'],
             'Pony': ['image', 'weights', 'sdxl', 'community', 'uncensored'],
-            'Pony V7': ['image', 'weights', 'sdxl', 'community', 'uncensored'],
+            'Pony V7': ['image', 'weights', 'auraflow', 'community', 'uncensored'],
             'Imagen4': ['image', 'closed', 'google', 'censored'],
-            'Nano Banana': ['image', 'closed', 'google', 'censored'],
-            'Kolors': ['image', 'weights', 'sdxl', 'kuaishou', 'chinese'],
+            'Nano Banana': ['image', 'closed', 'google', 'censored', 'edit'],
+            'Kolors': ['image', 'weights', 'sdxl', 'kuaishou', 'multilingual'],
             'LTXV': ['video', 'weights', 'lightricks', 'multilingual'],
             'Lumina': ['image', 'weights', 'multilingual'],
             'Mochi': ['video', 'weights', 'genmo', 'multilingual'],
-            'ODOR': ['image', 'weights', 'multilingual'],
-            'OpenAI': ['image', 'closed', 'openai', 'dalle', 'censored', 'multilingual'],
+            'ODOR': ['misc'], //
+            'OpenAI': ['image', 'closed', 'openai', 'dalle', 'censored', 'multilingual', 'edit'],
             'PixArt E': ['image', 'weights', 'multilingual'],
             'PixArt a': ['image', 'weights', 'multilingual'],
             'Playground v2': ['image', 'weights', 'sdxl', 'playground-ai', 'multilingual'],
-            'Qwen': ['image', 'weights', 'alibaba', 'multilingual'],
-            'Qwen 2': ['image', 'closed', 'alibaba', 'multilingual'],
-            'Qwen 2.1': ['image', 'weights', 'alibaba', 'multilingual'],
-            'Qwen 3': ['image', 'closed', 'alibaba', 'multilingual'],
+            'Qwen': ['image', 'weights', 'alibaba', 'multilingual', 'edit', 'layer'], // Note: edit - Qwen-Image-Edit, layer - Qwen-Image-Layered
+            'Qwen 2': ['image', 'closed', 'censored', 'alibaba', 'multilingual', 'edit'],
+            'Qwen 2.1': ['image', 'weights', 'alibaba', 'multilingual', 'layer', 'edit'],
+            'Qwen 2.1 Turbo': ['image', 'weights', 'alibaba', 'multilingual', 'layer', 'edit'],
+            'Qwen 3': ['image', 'closed', 'censored', 'alibaba', 'multilingual', 'edit'],
             'SD 1.4': ['image', 'weights', 'sd15', 'stability-ai', 'legacy'],
             'SD 1.5': ['image', 'weights', 'sd15', 'stability-ai'],
             'SD 1.5 Hyper': ['image', 'weights', 'sd15', 'stability-ai'],
@@ -1814,10 +1854,10 @@ class Controller {
             'SD 2.1 768': ['image', 'weights', 'sd2', 'stability-ai', 'legacy', 'censored'],
             'SD 2.1 Unclip': ['image', 'weights', 'sd2', 'stability-ai', 'legacy', 'censored'],
             'SD 3': ['image', 'weights', 'sd3', 'stability-ai', 'censored'],
-            'SD 3.5': ['image', 'weights', 'sd3', 'stability-ai', 'multilingual'],
-            'SD 3.5 Large': ['image', 'weights', 'sd3', 'stability-ai', 'multilingual'],
-            'SD 3.5 Large Turbo': ['image', 'weights', 'sd3', 'stability-ai'],
-            'SD 3.5 Medium': ['image', 'weights', 'sd3', 'stability-ai'],
+            'SD 3.5': ['image', 'weights', 'sd3', 'stability-ai', 'censored', 'multilingual'],
+            'SD 3.5 Large': ['image', 'weights', 'sd3', 'stability-ai', 'censored', 'multilingual'],
+            'SD 3.5 Large Turbo': ['image', 'weights', 'sd3', 'stability-ai', 'censored', 'multilingual'],
+            'SD 3.5 Medium': ['image', 'weights', 'sd3', 'stability-ai', 'censored', 'multilingual'],
             'SDXL 0.9': ['image', 'weights', 'sdxl', 'stability-ai', 'legacy'],
             'SDXL 1.0': ['image', 'weights', 'sdxl', 'stability-ai'],
             'SDXL 1.0 LCM': ['image', 'weights', 'sdxl', 'stability-ai'],
@@ -1827,7 +1867,7 @@ class Controller {
             'SDXL Turbo': ['image', 'weights', 'sdxl', 'stability-ai'],
             'SVD': ['video', 'weights', 'stability-ai', 'legacy'],
             'SVD XT': ['video', 'weights', 'stability-ai'],
-            'Seedream': ['image', 'closed', 'multilingual'],
+            'Seedream': ['image', 'closed', 'censored', 'bytedance', 'multilingual', 'layer', 'edit'],
             'Sora 2': ['video', 'closed', 'openai', 'censored', 'multilingual'],
             'Stable Cascade': ['image', 'weights', 'cascade', 'stability-ai'],
             'Veo 3': ['video', 'closed', 'google', 'censored', 'multilingual'],
@@ -1838,46 +1878,87 @@ class Controller {
             'Wan Video 14B t2v': ['video', 'weights', 'alibaba', 't2v', 'multilingual', 'uncensored'],
             'Wan Video 2.2 I2V-A14B': ['video', 'weights', 'alibaba', 'i2v', 'multilingual', 'uncensored'],
             'Wan Video 2.2 T2V-A14B': ['video', 'weights', 'alibaba', 't2v', 'multilingual', 'uncensored'],
-            'Wan Video 2.2 TI2V-5B': ['video', 'weights', 'alibaba', 'i2v', 'multilingual', 'uncensored'],
+            'Wan Video 2.2 TI2V-5B': ['video', 'weights', 'alibaba', 'i2v', 't2v', 'multilingual', 'uncensored'],
             'Wan Video 2.5 I2V': ['video', 'closed', 'alibaba', 'i2v', 'multilingual', 'censored'],
             'Wan Video 2.5 T2V': ['video', 'closed', 'alibaba', 't2v', 'multilingual', 'censored'],
-            'Wan Image 2.7': ['image', 'closed', 'alibaba', 'multilingual', 'censored'],
-            'Wan Video 2.7': ['video', 'closed', 'alibaba', 't2v', 'multilingual', 'censored'],
-            'Wan Video 3.0': ['video', 'closed', 'alibaba', 't2v', 'multilingual', 'censored'],
-            'ZImageTurbo': ['image', 'weights', 'multilingual'],
-            'ZImageBase': ['image', 'weights', 'multilingual'],
+            'Wan Image 2.7': ['image', 'closed', 'alibaba', 'multilingual', 'censored', 'edit'],
+            'Wan Video 2.7': ['video', 'closed', 'alibaba', 't2v', 'i2v', 'r2v', 'multilingual', 'censored', 'edit'],
+            'Wan Video 3.0': ['video', 'closed', 'alibaba', 't2v', 'i2v', 'r2v', 'multilingual', 'censored', 'edit'],
+            'HappyWan': ['video', 'closed', 'alibaba', 't2v', 'i2v', 'r2v', 'multilingual', 'censored', 'edit'],
+            'ZImageTurbo': ['image', 'weights', 'alibaba', 'tongyi-mai', 'multilingual'],
+            'ZImageBase': ['image', 'weights', 'alibaba', 'tongyi-mai', 'multilingual'],
             'Anima': ['image', 'weights', 'cosmos', 'circlestone-labs', 'uncensored'],
+            'Anima Turbo': ['image', 'weights', 'cosmos', 'circlestone-labs', 'uncensored'],
             'Kling': ['video', 'closed', 'kuaishou', 'multilingual', 'censored'],
             'Vidu Q1': ['video', 'closed', 'shengshu', 'multilingual', 'censored'],
-            'Seedance': ['video', 'closed', 'seedance-ai', 'multilingual', 'censored'],
+            'Seedance': ['video', 'closed', 'bytedance', 'multilingual', 'censored'],
             'LTXV2': ['video', 'weights', 'lightricks', 'multilingual'],
             'LTXV 2.3': ['video', 'weights', 'lightricks', 'multilingual'],
             'LTXV 2.5': ['video', 'weights', 'lightricks', 'multilingual'],
             'Ernie': ['image', 'weights', 'baidu', 'multilingual'],
-            'ACE Audio': ['audio', 'weights', 'ace studio', 'stepfun', 'multilingual'],
-            'HappyHorse': ['video', 'closed', 'alibaba'], // multilingual ?
+            'Ernie Turbo': ['image', 'weights', 'baidu', 'multilingual'],
+            'ACE Audio': ['audio', 'weights', 'ace-studio', 'stepfun', 'multilingual'],
+            'HappyHorse': ['video', 'closed', 'censored', 'alibaba', 'multilingual'],
             'Lens': ['image', 'weights', 'microsoft', 'multilingual'],
-            'Krea 2': ['image', 'weights', 'krea.ai', 'uncensored', 'multilingual'],
+            'Lens Turbo': ['image', 'weights', 'microsoft', 'multilingual'],
+            'Krea 2': ['image', 'weights', 'krea.ai', 'uncensored', 'multilingual'], // Note: Krea 2 uncensored by community
             'Krea 2 Turbo': ['image', 'weights', 'krea.ai', 'uncensored', 'multilingual'],
-            'Krea 3': ['image', 'closed', 'krea.ai', 'multilingual'], // no weights
-            'MAI': ['image', 'closed', 'microsoft', 'multilingual'],
-            'Ideogram 4.0': ['image', 'weights', 'censored', 'uncensored', 'multilingual'],
-            'Ideogram 4.5': ['image', 'closed', 'censored', 'multilingual'],
-            'Boogu': ['image', 'weights', 'boogu-team', 'censored', 'uncensored', 'multilingual'], // is it censored?
-            'Reve': ['image', 'closed', 'reve-ai', 'censored', 'multilingual'], // multilingual?
-            'MageFlow': ['image', 'weights', 'microsoft', 'censored', 'multilingual'],
-            'MiniMax H3': ['video', 'weights', 'minimax', 'uncensored', 'multilingual'], // multilingual?
-            'MiniMax Music 3': ['audio', 'weights', 'minimax', 'censored', 'multilingual'], // multilingual?
-            'Muse Image': ['image', 'closed', 'meta', 'censored', 'multilingual'], // multilingual?
-            'Grok': ['image', 'closed', 'xai', 'censored', 'multilingual'],
+            'Krea 3': ['image', 'closed', 'censored', 'krea.ai', 'multilingual', 'edit'], // no weights
+            'MAI': ['image', 'closed', 'censored', 'microsoft', 'multilingual', 'edit'],
+            'Ideogram 4.0': ['image', 'weights', 'censored', 'multilingual'],
+            'Ideogram 4.6': ['image', 'weights', 'censored', 'multilingual', 'edit'],
+            'Ideogram 4.5': ['image', 'closed', 'censored', 'multilingual', 'edit'],
+            'Boogu': ['image', 'weights', 'boogu-team', 'uncensored', 'multilingual', 'edit'],
+            'Boogu Turbo': ['image', 'weights', 'boogu-team', 'uncensored', 'multilingual', 'edit'],
+            'Reve': ['image', 'closed', 'reve-ai', 'censored', 'multilingual', 'edit'],
+            'MageFlow': ['image', 'weights', 'microsoft', 'censored', 'multilingual', 'edit'],
+            'MageFlow Turbo': ['image', 'weights', 'microsoft', 'censored', 'multilingual', 'edit'],
+            'MiniMax H3': ['video', 'weights', 'minimax', 'uncensored', 'multilingual'],
+            'MiniMax Music 3': ['audio', 'weights', 'minimax', 'uncensored', 'multilingual'],
+            'Muse Image': ['image', 'closed', 'meta', 'censored', 'multilingual', 'edit'],
+            'Muse Video': ['video', 'closed', 'meta', 'censored', 'multilingual', 'edit'],
+            'Grok': ['image', 'closed', 'xai', 'censored', 'multilingual', 'edit'],
             'YuE2': ['audio', 'weights', 'm-a-p', 'multilingual'],
-            'Ming Image Design 0.1': ['image', 'weights', 'inclusionai', 'multilingual'],
-            'Ming Image Design Layer 0.1': ['image', 'weights', 'inclusionai', 'multilingual'],
-            'Sonilo': ['audio', 'weights', 'sonilo-inc', 'multilingual'],
+            'Ming Image Design 0.1': ['image', 'weights', 'inclusionai', 'multilingual', 'layer', 'edit'],
+            'Ming Image Design Layer 0.1': ['image', 'weights', 'inclusionai', 'multilingual', 'layer'],
+            'Sonilo': ['audio', 'closed', 'censored', 'sonilo-inc', 'multilingual'],
             'MOSS Image': ['image', 'weights', 'openmoss', 'uncensored', 'multilingual'],
-            'MOSS Image Base': ['image', 'weights', 'openmoss', 'uncensored', 'multilingual'],
+            'MOSS Image Turbo': ['image', 'weights', 'openmoss', 'uncensored', 'multilingual'],
+            'Fibo 2.0': ['image', 'weights', 'briaai', 'uncensored', 'multilingual', 'edit'],
+            'Fibo 2.0 Turbo': ['image', 'weights', 'briaai', 'uncensored', 'multilingual', 'edit'],
+            'Gemini Omni': ['video', 'closed', 'censored', 'google', 'multilingual'],
+            'MiniMax H3 Image': ['image', 'weights', 'minimax', 'uncensored', 'multilingual', 'edit'],
             'Other': ['misc']
-        }
+        },
+        collapse: {
+            // Turbo / distilled
+            'Anima': ['Anima', 'Anima Turbo'],
+            'Boogu': ['Boogu', 'Boogu Turbo'],
+            'Ernie': ['Ernie', 'Ernie Turbo'],
+            'Fibo 2.0': ['Fibo 2.0', 'Fibo 2.0 Turbo'],
+            'Krea 2': ['Krea 2', 'Krea 2 Turbo'],
+            'Lens': ['Lens', 'Lens Turbo'],
+            'MageFlow': ['MageFlow', 'MageFlow Turbo'],
+            'MOSS Image': ['MOSS Image', 'MOSS Image Turbo'],
+            'Qwen 2.1': ['Qwen 2.1', 'Qwen 2.1 Turbo'],
+            'SD 1.5': ['SD 1.5', 'SD 1.5 Hyper', 'SD 1.5 LCM'],
+            'SD 3.5 Large': ['SD 3.5 Large', 'SD 3.5 Large Turbo'],
+            'SDXL 1.0': [
+                'SDXL 1.0',
+                'SDXL 1.0 LCM',
+                'SDXL Distilled',
+                'SDXL Hyper',
+                'SDXL Lightning',
+                'SDXL Turbo',
+            ],
+            'ZImageBase': ['ZImageBase', 'ZImageTurbo'],
+
+            // "undistilled base + step-distilled"
+            'Flux.2 Klein 4B': ['Flux.2 Klein 4B', 'Flux.2 Klein 4B-base'],
+            'Flux.2 Klein 9B': ['Flux.2 Klein 9B', 'Flux.2 Klein 9B-base'],
+            'Flux.3 Klein': ['Flux.3 Klein', 'Flux.3 Klein-base'],
+        },
+        collapseHideList: new Set() // filled from list above later
     };
     static #types = {
         options: [
@@ -1935,14 +2016,19 @@ class Controller {
         }
     };
     static #listFilters = {
-        nsfwOptions: [ 'None', 'Soft', 'Mature', 'X', 'true' ],
+        nsfwOptions: [ 'None', 'Soft', 'Mature', 'X', 'XXX' ],
         periodOptions: [ 'AllTime', 'Year', 'Month', 'Week', 'Day' ],
+        checkpointTypes: [ 'All', 'Trained', 'Merge' ],
+        imagesTypeOptions: [ 'image', 'video', 'audio' ],
+        sortModels: [ 'Highest Rated', 'Most Downloaded', 'Most Liked', 'Most Discussed', 'Most Collected', 'Most Images', 'Newest', 'Oldest' ],
+        sortImages: [ 'Most Reactions', 'Most Comments', 'Most Collected', 'Newest', 'Oldest' ], // 'Random': Random sort requires a collectionId
+        sortArticles: [ 'Most Bookmarks', 'Most Reactions', 'Most Comments', 'Most Collected', 'Newest', 'Recently Updated' ],
         browsingLevels: {
             'None': 1,
             'Soft': 2,
             'Mature': 4,
             'X': 16,
-            'true': 32
+            'XXX': 32
         },
         genLabels: (options, langPath, fallbackLabels = {}) => {
             const lang = langPath ? window.languagePack?.text?.[langPath] ?? {} : {};
@@ -1974,8 +2060,9 @@ class Controller {
             match: ({ pageId, params }) => pageId === '#models',
             goto: ({ pageId, params }) => {
                 if (params.hash) return this.gotoModelByHash(params.hash);
-                if (params.model) return this.gotoModel(params.model, params.version);
+                if (params.model) return this.gotoModel(params.model, params.version, params);
                 return this.gotoModels({
+                    ...params,
                     tag: params.tag,
                     query: params.query,
                     collectionId: params.collection,
@@ -2012,6 +2099,7 @@ class Controller {
             goto: ({ pageId, params }) => {
                 if (params.article) return this.gotoArticle(params.article);
                 return this.gotoArticles({
+                    ...params,
                     tag: params.tag,
                     username: params.username,
                     collectionId: params.collection,
@@ -2053,6 +2141,7 @@ class Controller {
                     params.post
                 ) {
                     return this.gotoImages({
+                        ...params,
                         userId: params.userId,
                         modelId: params.model,
                         modelVersionId: params.modelversion,
@@ -2062,7 +2151,7 @@ class Controller {
                     });
                 }
 
-                return this.gotoImages();
+                return this.gotoImages({...params});
             },
             prepare: ({ pageId, params }) => {
                 if (params.collection && !this.#cache.collections.has(`${params.collection}`)) {
@@ -2137,6 +2226,16 @@ class Controller {
             toLocal: ({ url, params }) => params.collectionId ? `#images?collection=${params.collectionId}` : null
         }
     ];
+
+    static {
+        const collapse = this.#models.collapse;
+        const list = this.#models.collapseHideList;
+        for (const key in collapse) {
+            for (const k of collapse[key]) {
+                if (!collapse[k]) list.add(k);
+            }
+        }
+    }
 
     static updateMainMenu() {
         const menu = document.querySelector('#main-menu .menu');
@@ -2380,7 +2479,7 @@ class Controller {
                 const el = insertElement((item.href ? 'a' : 'div'), fragment, { class: 'search-result-item' });
                 if (item.href) el.setAttribute('href', item.href);
                 if (item.media) {
-                    const mediaElement = this.#genMediaElement({ media: item.media, width: 96, target: 'model-preview', decoding: 'auto', loading: 'auto' });
+                    const mediaElement = this.#genMediaElement({ media: item.media, width: 96, target: 'model-preview', decoding: 'auto', loading: 'auto', autoplay: false });
                     el.appendChild(mediaElement);
                 } else if (item.image) insertElement('img', el, { alt: ' ', src: item.image });
                 else if (item.icon) el.appendChild(getIcon(item.icon));
@@ -2494,7 +2593,7 @@ class Controller {
                         }
 
                         return this.api.fetchModelVersionInfo(AutoV2, true).then(info => {
-                            if (!info.files?.some(file => file.hashes?.SHA256?.toUpperCase().startsWith(baseHash))) return;
+                            if (!info?.files?.some(file => file.hashes?.SHA256?.toUpperCase().startsWith(baseHash))) return;
 
                             if (!this.#cache.modelVersions.has(AutoV2)) this.#cache.modelVersions.set(AutoV2, info);
                             processVersion(info);
@@ -2571,7 +2670,104 @@ class Controller {
             }
         };
 
-        // Blacklist tagIds and presets (only if extension installed)
+        // NSFW Level
+        addSetting({
+            description: tempHome.nsfwLevelDescription ?? 'NSFW Level Description [PLACEHOLDER]',
+            toggleElement: this.#genList({
+                onchange: ({ newValue }) => {
+                    SETTINGS.nsfwLevel = newValue;
+                    SETTINGS.browsingLevel = this.#listFilters.browsingLevels[newValue] ?? 4;
+                    SETTINGS.nsfw = SETTINGS.browsingLevel >= 4;
+                    savePageSettings();
+                },
+                options: this.#listFilters.nsfwOptions,
+                labels: this.#listFilters.genLabels(this.#listFilters.nsfwOptions, 'nsfwOptions'),
+                value: SETTINGS.nsfwLevel,
+                label: tempHome.nsfwLevel ?? 'NSFW Level'
+            }).element,
+        });
+
+        // Color correction
+        addSetting({
+            description: tempHome.colorCorrectionDescription ?? 'If enabled, the text color in the model descriptions will be adjusted to improve readability.',
+            toggleElement: this.#genBoolean({
+                onchange: ({ newValue }) => {
+                    SETTINGS.colorCorrection = newValue;
+                    savePageSettings();
+                },
+                value: SETTINGS.colorCorrection,
+                label: tempHome.colorCorrection ?? 'Color adjustment'
+            }).element,
+        });
+
+        // Clean model names
+        addSetting({
+            description: tempHome.cleanModelNamesDescription ?? 'If enabled, model names will be filtered to hide "architecture spam" (i.e., the listing of all available architectures directly within a LoRA\'s name).',
+            toggleElement: this.#genBoolean({
+                onchange: ({ newValue }) => {
+                    SETTINGS.cleanModelNames = newValue;
+                    savePageSettings();
+                },
+                value: SETTINGS.cleanModelNames,
+                label: tempHome.cleanModelNames ?? 'Clean model names'
+            }).element,
+        });
+
+        // Autoplay
+        addSetting({
+            description: tempHome.autoplayDescription ?? 'If autoplay is disabled, cards won’t show GIFs, and videos on all pages will be paused by default, only playing on hover.',
+            blockquote: tempHome.autoplayNote ?? '⚠ Strong impact on performance.',
+            toggleElement: this.#genBoolean({
+                onchange: ({ newValue }) => {
+                    SETTINGS.autoplay = newValue;
+                    localStorage.setItem('civitai-lite-viewer--time:nextCacheClearTime', new Date(Date.now() + 3 * 60 * 1000).toISOString());
+                    savePageSettings();
+                },
+                value: SETTINGS.autoplay,
+                label: tempHome.autoplay ?? 'Autoplay'
+            }).element,
+        });
+
+        // Hide video preview on image-only models
+        addSetting({
+            description: tempHome.hideVideosOnImageModelsDescription ?? 'Hide video preview on image-only models in the list. If the preview only contains video, filtering is skipped for this model.',
+            toggleElement: this.#genBoolean({
+                onchange: ({ newValue }) => {
+                    SETTINGS.hideVideosOnImageModels = newValue;
+                    savePageSettings();
+                },
+                value: SETTINGS.hideVideosOnImageModels,
+                label: tempHome.hideVideosOnImageModels ?? 'Hide video on image-only models'
+            }).element,
+        });
+
+        // Unpopular models
+        addSetting({
+            description: tempHome.unpopularModelsDescription ?? 'Hide old and unpopular models from the list',
+            toggleElement: this.#genBoolean({
+                onchange: ({ newValue }) => {
+                    SETTINGS.hideUnpopularModels = newValue;
+                    savePageSettings();
+                },
+                value: SETTINGS.hideUnpopularModels,
+                label: tempHome.hideUnpopularModels ?? 'Hide unpopular models'
+            }).element,
+        });
+
+        // Closed models
+        addSetting({
+            description: tempHome.closedModelsDescription ?? 'Hide closed (api-only) models from the list',
+            toggleElement: this.#genBoolean({
+                onchange: ({ newValue }) => {
+                    SETTINGS.hideClosedModels = newValue;
+                    savePageSettings();
+                },
+                value: SETTINGS.hideClosedModels,
+                label: tempHome.hideClosedModels ?? 'Hide closed models'
+            }).element,
+        });
+
+        // Blacklist tagIds and presets
         try {
             const container = createElement('div', { class: 'config-container' });
             const hideByTagsToggles = insertElement('div', container, { class: 'config-boolean-list' });
@@ -2638,73 +2834,6 @@ class Controller {
             }).element
         });
 
-        // Unpopular models
-        addSetting({
-            description: tempHome.unpopularModelsDescription ?? 'Hide old and unpopular models from the list',
-            toggleElement: this.#genBoolean({
-                onchange: ({ newValue }) => {
-                    SETTINGS.hideUnpopularModels = newValue;
-                    savePageSettings();
-                },
-                value: SETTINGS.hideUnpopularModels,
-                label: tempHome.hideUnpopularModels ?? 'Hide unpopular models'
-            }).element,
-        });
-
-        // Closed models
-        addSetting({
-            description: tempHome.closedModelsDescription ?? 'Hide closed (api-only) models from the list',
-            toggleElement: this.#genBoolean({
-                onchange: ({ newValue }) => {
-                    SETTINGS.hideClosedModels = newValue;
-                    savePageSettings();
-                },
-                value: SETTINGS.hideClosedModels,
-                label: tempHome.hideClosedModels ?? 'Hide closed models'
-            }).element,
-        });
-
-        // Hide video preview on image-only models
-        addSetting({
-            description: tempHome.hideVideosOnImageModelsDescription ?? 'Hide video preview on image-only models in the list. If the preview only contains video, filtering is skipped for this model.',
-            toggleElement: this.#genBoolean({
-                onchange: ({ newValue }) => {
-                    SETTINGS.hideVideosOnImageModels = newValue;
-                    savePageSettings();
-                },
-                value: SETTINGS.hideVideosOnImageModels,
-                label: tempHome.hideVideosOnImageModels ?? 'Hide video on image-only models'
-            }).element,
-        });
-
-        // Autoplay
-        addSetting({
-            description: tempHome.autoplayDescription ?? 'If autoplay is disabled, cards won’t show GIFs, and videos on all pages will be paused by default, only playing on hover.',
-            blockquote: tempHome.autoplayNote ?? '⚠ Strong impact on performance.',
-            toggleElement: this.#genBoolean({
-                onchange: ({ newValue }) => {
-                    SETTINGS.autoplay = newValue;
-                    localStorage.setItem('civitai-lite-viewer--time:nextCacheClearTime', new Date(Date.now() + 3 * 60 * 1000).toISOString());
-                    savePageSettings();
-                },
-                value: SETTINGS.autoplay,
-                label: tempHome.autoplay ?? 'Autoplay'
-            }).element,
-        });
-
-        // Color correction
-        addSetting({
-            description: tempHome.colorCorrectionDescription ?? 'If enabled, the text color in the model descriptions will be adjusted to improve readability.',
-            toggleElement: this.#genBoolean({
-                onchange: ({ newValue }) => {
-                    SETTINGS.colorCorrection = newValue;
-                    savePageSettings();
-                },
-                value: SETTINGS.colorCorrection,
-                label: tempHome.colorCorrection ?? 'Color adjustment'
-            }).element,
-        });
-
         // Cache usage
         const cachesWrap = insertElement('div', appContent);
         navigator.storage.estimate().then(info => {
@@ -2756,14 +2885,22 @@ class Controller {
         const versionList = [];
         if (DEVMODE) versionList.push(`Version: ${CONFIG.version}`);
         try {
-            versionList.push(`Updated: ${new Date(CONFIG.updated).toLocaleDateString()}`);
+            const d = new Date(CONFIG.updated);
+            const fragment = new DocumentFragment();
+            fragment.appendChild(document.createTextNode('Updated: '));
+            insertElement('relative-time', fragment, { datetime: CONFIG.updated, 'lilpipe-text': d.toLocaleDateString() });
+            versionList.push(fragment);
         } catch (error) {
             versionList.push('Updated: {Invalid Date}');
         }
         if (EXTENSION_INSTALLED) versionList.push(`API-Bridge: Installed`);
         if (DEVMODE) versionList.push(`Devmode: Enabled`);
         const versionWrap = insertElement('div', appContent, { class: 'badges', style: 'justify-content: center; gap: .5em;' });
-        versionList.forEach(line => insertElement('div', versionWrap, { class: 'badge' }, line));
+        for (const line of versionList) {
+            const badge = insertElement('div', versionWrap, { class: 'badge' });
+            if (typeof line === 'string') badge.textContent = line;
+            else if (line instanceof DocumentFragment) badge.appendChild(line);
+        }
 
         return {
             element: fragment,
@@ -2777,11 +2914,13 @@ class Controller {
         const tag = rawParams.tag;
 
         const forcedPeriod = collectionId ? 'AllTime' : null;
+        const sort = rawParams.sort && this.#listFilters.sortArticles.includes(rawParams.sort) ? rawParams.sort : 'Recently Updated';
+        const period = forcedPeriod || (this.#listFilters.periodOptions.includes(rawParams.period) ? rawParams.period : 'Month');
 
         return {
             limit: CONFIG.perRequestLimits.articles,
-            sort: SETTINGS.sort_articles,
-            period: forcedPeriod || SETTINGS.period_articles,
+            sort,
+            period,
             browsingLevel: SETTINGS.browsingLevel,
             nsfw: SETTINGS.nsfw,
             tags: tag ? [+tag] : [],
@@ -2792,7 +2931,6 @@ class Controller {
 
     static gotoArticles(options = {}) {
         const { tag, username, collectionId } = options;
-        const forcedPeriod = collectionId ? 'AllTime' : null;
         const fragment = new DocumentFragment();
         const navigationState = copyThis(this.#state);
         const navCache = this.#cache.history.get(navigationState.id) ?? {};
@@ -2852,6 +2990,7 @@ class Controller {
                 return { cursor, items: data.items };
             });
         };
+        let lastPreparedItems = null;
         const prepareItems = articles => {
             this.#log('Loaded articles:', articles);
 
@@ -2880,19 +3019,118 @@ class Controller {
                 }
             }
 
-            const items = articles.map(data => ({ id: data.id, data }));
+            const modifiedPrevItems = new Set();
+            let prevItems = [];
+            let lookback = 0;
+
+            // TODO: config param
+            if (true) {
+                const countAll = articles.length;
+                const WINDOW_SIZE = 15;
+                const MAX_VISIBLE = 1;
+
+                lookback = WINDOW_SIZE - 1;
+                prevItems = lookback > 0 && lastPreparedItems ? lastPreparedItems.slice(-lookback) : [];
+
+                const prevItemByData = new Map();
+                /** @type {Map<number|string, { anchors: any[], lastKeptIndex: number }>} */
+                const authorWindow = new Map();
+                const kept = [];
+
+                for (let i = 0; i < prevItems.length; i++) {
+                    const prevItem = prevItems[i];
+                    const prevArticle = prevItem.data;
+                    const authorId = prevArticle.userId ?? prevArticle.user?.id;
+                    const isModerator = Boolean(prevArticle.user?.isModerator);
+
+                    if (!authorId || isModerator) continue;
+
+                    prevItemByData.set(prevArticle, prevItem);
+
+                    const state = authorWindow.get(authorId);
+                    if (!state || (i - state.lastKeptIndex) >= WINDOW_SIZE) {
+                        authorWindow.set(authorId, { anchors: [prevArticle], lastKeptIndex: i });
+                    } else if (state.anchors.length < MAX_VISIBLE) {
+                        state.anchors.push(prevArticle);
+                        state.lastKeptIndex = i;
+                    }
+                }
+
+                const offset = prevItems.length;
+
+                for (const article of articles) {
+                    const authorId = article.userId ?? article.user?.id;
+                    const isModerator = Boolean(article.user?.isModerator);
+
+                    if (!authorId || isModerator) {
+                        kept.push(article);
+                        continue;
+                    }
+
+                    const currentIndex = offset + kept.length;
+                    const state = authorWindow.get(authorId);
+
+                    if (!state || (currentIndex - state.lastKeptIndex) >= WINDOW_SIZE) {
+                        authorWindow.set(authorId, { anchors: [article], lastKeptIndex: currentIndex });
+                        kept.push(article);
+                        continue;
+                    }
+
+                    if (state.anchors.length < MAX_VISIBLE) {
+                        state.anchors.push(article);
+                        state.lastKeptIndex = currentIndex;
+                        kept.push(article);
+                        continue;
+                    }
+
+                    const anchor = state.anchors[state.anchors.length - 1];
+                    const collapsedEntry = { id: article.id, title: article.title };
+
+                    anchor._collapsedArticles ??= [];
+                    anchor._collapsedArticles.push(collapsedEntry);
+
+                    const prevItem = prevItemByData.get(anchor);
+                    if (prevItem) modifiedPrevItems.add(prevItem);
+                }
+
+                if (countAll !== kept.length) {
+                    articles.splice(0, articles.length, ...kept);
+                    const collapsedCount = countAll - articles.length;
+                    hiddenArticles += collapsedCount;
+                    this.#log(`Collapsed ${collapsedCount} article(s) by author`);
+                }
+            }
+
+            const newItems = articles.map(data => ({ id: data.id, data }));
+
+            lastPreparedItems = lookback > 0 ? [...prevItems, ...newItems].slice(-lookback) : [];
+
+            const items = modifiedPrevItems.size > 0 ? [...modifiedPrevItems, ...newItems] : newItems;
 
             return { items, hidden: hiddenArticles - hiddenBefore };
         };
 
-        const filter = this.#genArticlesListFilters(() => {
-            savePageSettings();
+        const filterKeys = [ 'sort', 'period' ];
+        const startFiltersValues = {};
+        for (const key of filterKeys) startFiltersValues[key] = options[key];
+        const filter = this.#genArticlesListFilters((key, newValue) => {
+            if (filterKeys.includes(key)) {
+                options[key] = newValue;
+                this.#setURLFilter(key, newValue);
+            } else savePageSettings();
             this.#pageNavigation = Date.now();
             infinityScroll.reload();
-        }, {
-            period_articles: !forcedPeriod
+        },
+        startFiltersValues,
+        {
+            period: !collectionId
         });
-        fragment.appendChild(filter);
+        const filtersObject = filter.filtersObject;
+        for (const key of filterKeys) {
+            if (typeof options[key] === 'string' && options[key].includes(',')) continue; // do not change the content if it is a list
+            options[key] = filtersObject[key];
+        }
+        fragment.appendChild(filter.element);
 
 
         const appContent = insertElement('div', fragment, { class: 'app-content app-content-wide cards-list-container' });
@@ -2954,7 +3192,7 @@ class Controller {
 
             // Model name
             const modelNameWrap = insertElement('div', page, { class: 'model-name article-name' });
-            const modelNameH1 = insertElement('h1', modelNameWrap, undefined, article.title);
+            const modelNameH1 = insertElement('h1', modelNameWrap, { class: 'model-name-header' }, article.title);
             const statsList = [
                 { icon: 'bookmark', value: article.stats.collectedCount, unit: 'bookmark' },
                 { icon: 'chat', value: article.stats.commentCount, unit: 'comment' },
@@ -3157,10 +3395,8 @@ class Controller {
     }
 
     static gotoImages(options = {}) {
-        const { modelId, username, userId, modelVersionId, collectionId, postId } = options;
-
         const appContentWide = createElement('div', { class: 'app-content app-content-wide cards-list-container' });
-        const { element: imagesList, promise: imagesListPromise } = this.#genImages({ modelId, modelVersionId, collectionId, username, userId, postId });
+        const { element: imagesList, promise: imagesListPromise } = this.#genImages(options);
         appContentWide.appendChild(imagesList);
         appContentWide.appendChild(this.#genScrollToTopButton());
 
@@ -3372,7 +3608,7 @@ class Controller {
         return { promise };
     }
 
-    static gotoModel(id, version = null) {
+    static gotoModel(id, version = null, params = undefined) {
         const pageNavigation = this.#pageNavigation;
         const navigationState = copyThis(this.#state);
 
@@ -3407,7 +3643,7 @@ class Controller {
             imagesTitle_link.prepend(getIcon('image'));
             let promise = null;
             if (this.#state.images_loaded) {
-                const { element: imagesList, promise: imagesListPromise } = this.#genImages({ modelId: model.id, opCreator: model.creator?.username, modelVersionId: modelVersion.id, state: navigationState });
+                const { element: imagesList, promise: imagesListPromise } = this.#genImages({ ...params, modelId: model.id, opCreator: model.creator?.username, modelVersionId: modelVersion.id, state: navigationState });
                 if (imagesListPromise) {
                     let timerWon = false;
                     const timerPromise = new Promise(resolve =>
@@ -3425,7 +3661,7 @@ class Controller {
                 onTargetInViewport(imagesListTrigger, () => {
                     imagesListTrigger.remove();
                     this.setState({ images_loaded: true });
-                    const { element: imagesList, promise: imagesListPromise } = this.#genImages({ modelId: model.id, opCreator: model.creator?.username, modelVersionId: modelVersion.id, state: navigationState });
+                    const { element: imagesList, promise: imagesListPromise } = this.#genImages({ ...params, modelId: model.id, opCreator: model.creator?.username, modelVersionId: modelVersion.id, state: navigationState });
                     imagesListPromise?.then(() => {
                         if (pageNavigation !== this.#pageNavigation) return;
                         this.onScroll();
@@ -3481,9 +3717,17 @@ class Controller {
         const username = rawParams.username || rawParams.searchUsername || rawParams.user || undefined;
 
         const forcedPeriod = collectionId ? 'AllTime' : null;
-        const forcedType = collectionId ? [] : null;
+        const forcedType = collectionId ? 'All' : null;
         const forcedCheckpointType = collectionId ? 'All' : null;
-        const forcedBaseModel = collectionId ? [] : null;
+        const forcedBaseModel = collectionId ? 'All' : null;
+
+        const rawTypes = forcedType ? [] : rawParams.types?.split(',').filter(type => this.#types.options.includes(type)) || [];
+        const types = forcedType || (rawTypes.length || rawParams.types === 'All' ? rawTypes : [ 'Checkpoint' ]);
+        const sort = rawParams.sort && this.#listFilters.sortModels.includes(rawParams.sort) ? rawParams.sort : 'Highest Rated';
+        const period = forcedPeriod || (this.#listFilters.periodOptions.includes(rawParams.period) ? rawParams.period : 'Month');
+        const checkpointType = forcedCheckpointType || ( this.#listFilters.checkpointTypes.includes(rawParams.checkpointType) ? rawParams.checkpointType : 'All');
+        const rawBaseModels = forcedBaseModel ? [] : rawParams.baseModels?.split(',').filter(base => this.#models.options.includes(base)) || [];
+        const baseModels = forcedBaseModel || (rawBaseModels.length ? rawBaseModels : []);
 
         return {
             limit: CONFIG.perRequestLimits.models,
@@ -3491,11 +3735,11 @@ class Controller {
             query: searchQuery,
             collectionId,
             username,
-            types: forcedType || SETTINGS.types,
-            sort: SETTINGS.sort,
-            period: forcedPeriod || SETTINGS.period,
-            checkpointType: forcedCheckpointType || SETTINGS.checkpointType,
-            baseModels: forcedBaseModel || SETTINGS.baseModels,
+            types,
+            sort,
+            period,
+            checkpointType,
+            baseModels,
             browsingLevel: SETTINGS.browsingLevel,
             nsfw: SETTINGS.nsfw,
             combineWithPublicData: EXTENSION_INSTALLED && SETTINGS.showCurrentModelVersionStats
@@ -3503,7 +3747,7 @@ class Controller {
     }
 
     static gotoModels(options = {}) {
-        const { tag = '', query: searchQuery, username: searchUsername, collectionId = null } = options;
+        const { collectionId = null } = options;
         const navigationState = copyThis(this.#state);
         const navCache = this.#cache.history.get(navigationState.id) ?? {};
         const key = `models`;
@@ -3512,25 +3756,34 @@ class Controller {
         if (!this.#state[key]) this.#state[key] = {};
         const state = this.#state[key];
 
-        const forcedPeriod = collectionId ? 'AllTime' : null;
-        const forcedType = collectionId ? [] : null;
-        const forcedCheckpountType = collectionId ? 'All' : null;
-        const forcedBaseModel = collectionId ? [] : null;
         let query;
         let modelById = new Map(), hiddenModels = 0;
         const fragment = new DocumentFragment();
 
-        const filter = this.#genModelsListFilters(() => {
-            savePageSettings();
+        const filterKeys = [ 'baseModels', 'types', 'checkpointType', 'sort', 'period' ];
+        const startFiltersValues = {};
+        for (const key of filterKeys) startFiltersValues[key] = options?.[key];
+        const filter = this.#genModelsListFilters((key, newValue) => {
+            if (filterKeys.includes(key)) {
+                options[key] = newValue;
+                this.#setURLFilter(key, newValue);
+            } else savePageSettings();
             this.#pageNavigation = Date.now();
             infinityScroll.reload();
-        }, {
-            period: !forcedPeriod,
-            types: !forcedType,
-            checkpointType: !forcedCheckpountType,
-            baseModels: !forcedBaseModel,
+        },
+        startFiltersValues,
+        {
+            period: !collectionId,
+            types: !collectionId,
+            checkpointType: !collectionId,
+            baseModels: !collectionId
         });
-        fragment.appendChild(filter);
+        const filtersObject = filter.filtersObject;
+        for (const key of filterKeys) {
+            if (typeof options[key] === 'string' && options[key].includes(',')) continue; // do not change the content if it is a list
+            options[key] = filtersObject[key];
+        }
+        fragment.appendChild(filter.element);
 
         const appContent = insertElement('div', fragment, { class: 'app-content app-content-wide cards-list-container' });
         const listWrap = insertElement('div', appContent, { id: 'models-list' });
@@ -3582,7 +3835,7 @@ class Controller {
             buttonSort.addEventListener('click', sortByDownloads, { once: true });
             return container;
         };
-        if (EXTENSION_INSTALLED && SETTINGS.sort === 'Most Downloaded') listWrap.sortByDownloads = sortByDownloads; // For manual call from console
+        if (DEVMODE && options.sort === 'Most Downloaded') listWrap.sortByDownloads = sortByDownloads; // For manual call from console
 
         const loadItems = ({ cursor = undefined } = {}) => {
             if (cursor === undefined) {
@@ -3751,7 +4004,7 @@ class Controller {
     }
 
     static gotoModels3d(options = {}) {
-        
+
     }
 
     static createCivitUrl() {
@@ -3950,9 +4203,24 @@ class Controller {
         // Field for transferring data about the current version and its information to the custom download script
         page.__exportData = { model, modelVersion };
 
+        const currentBaseModel = modelVersion.baseModel || '';
+        const modelVersionsByBaseModel = {};
+        for (const version of model.modelVersions) {
+            const baseModel = version.baseModel || '';
+            if (!modelVersionsByBaseModel[baseModel]) modelVersionsByBaseModel[baseModel] = [];
+            modelVersionsByBaseModel[baseModel].push(version);
+        }
+        const baseModels = Object.keys(modelVersionsByBaseModel);
+
         // Model name
+        const cleanModelName = SETTINGS.cleanModelNames ? this.#clenaModelName(model.name, model.type) : model.name;
         const modelNameWrap = insertElement('div', page, { class: 'model-name' });
-        const modelNameH1 = insertElement('h1', modelNameWrap, undefined, model.name);
+        const modelNameH1 = insertElement('h1', modelNameWrap, { class: 'model-name-header' });
+        const modelNameH1Span = insertElement('span', modelNameH1, undefined, cleanModelName);
+        if (SETTINGS.cleanModelNames && model.name !== cleanModelName) {
+            modelNameH1Span.setAttribute('lilpipe-text', escapeHtml(model.name));
+            modelNameH1Span.classList.add('model-name-cleared');
+        }
         const statsList = [
             { icon: 'like', value: model.stats.thumbsUpCount, unit: 'like' },
             { icon: 'download', value: model.stats.downloadCount, unit: 'download' },
@@ -4007,12 +4275,12 @@ class Controller {
             const badTagIds = new Set(SETTINGS.blackListTagIds);
             tags.forEach(tag => {
                 const a = insertElement('a', modelTagsWrap, { href: `#models?tag=${encodeURIComponent(tag.id ?? tag.name)}`, class: (badTags.has(tag.name) || badTagIds.has(tag.id)? 'badge error-text' : 'badge') }, tag.name);
-                if (tag.name === modelVersion.baseModel) categoryLink = a;
+                if (tag.name === currentBaseModel) categoryLink = a;
             });
 
-            if (modelVersion.baseModel) {
+            if (currentBaseModel && baseModels.length === 1) {
                 if (!categoryLink) categoryLink = createElement('div', { class: 'badge' });
-                categoryLink.textContent = this.#models.labels[modelVersion.baseModel] ?? modelVersion.baseModel;
+                categoryLink.textContent = this.#models.labels[currentBaseModel] ?? currentBaseModel;
                 categoryLink.classList.add('model-category', 'separated-right');
                 modelTagsWrap.prepend(categoryLink);
             }
@@ -4046,15 +4314,11 @@ class Controller {
             }
         }
 
+        const getVersionHref = version => `#models?model=${encodeURIComponent(model.id)}&version=${encodeURIComponent(version.id)}`;
+
         const modelVersionSelector = insertElement('div', page, { class: 'model-versions' });
         const modelVersionSelectorMenu = insertElement('div', modelVersionSelector, { class: 'badges model-version-base-models' });
         const modelVersionSelectorList = insertElement('div', modelVersionSelector, { class: 'model-version-versions' });
-        const modelVersionsByBaseModel = {};
-        model.modelVersions.forEach(version => {
-            const baseModel = version.baseModel || '';
-            if (!modelVersionsByBaseModel[baseModel]) modelVersionsByBaseModel[baseModel] = [];
-            modelVersionsByBaseModel[baseModel].push(version);
-        });
 
         const applyFakeFocusSelector = (container, itemSelector = '.badge') => {
             if (!container) return;
@@ -4128,18 +4392,17 @@ class Controller {
         };
 
         const genBaseModelVersionsList = (container, baseModel = null) => {
-            const modelVersions = modelVersionsByBaseModel[baseModel] || model.modelVersions;
+            const isAll = baseModel === 'All';
+            const modelVersions = isAll ? model.modelVersions : (modelVersionsByBaseModel[baseModel] || model.modelVersions);
 
             modelVersionSelectorMenu.querySelector('.active')?.classList.remove('active');
-            modelVersionSelectorMenu.querySelector(`.badge[data-base-model="${baseModel}"]`)?.classList.add('active');
+            modelVersionSelectorMenu.querySelector(`.badge[data-base-model="${CSS.escape(baseModel ?? '')}"]`)?.classList.add('active');
 
             container.textContent = '';
             const modelVersionsWrap = insertElement('div', container, { class: 'badges model-versions-list' });
 
-            const modelVersionsElements = [];
             modelVersions.forEach(version => {
-                const href = `#models?model=${encodeURIComponent(model.id)}&version=${encodeURIComponent(version.id)}`;
-                const button = insertElement('a', modelVersionsWrap, { class: 'badge', href, tabindex: -1, 'data-replace-history': '', 'data-draggable-title': this.#prepareTitle([ model.name, version.name, version.baseModel ]) }, version.name);
+                const button = insertElement('a', modelVersionsWrap, { class: 'badge', href: getVersionHref(version), tabindex: -1, 'data-replace-history': '', 'data-draggable-title': this.#prepareTitle([ SETTINGS.cleanModelNames ? this.#clenaModelName(model.name, model.type) : model.name, version.name, version.baseModel ]) }, version.name);
 
                 const isActive = version.id === modelVersion.id;
                 const isDifferentBase = version.baseModel !== modelVersion.baseModel;
@@ -4183,53 +4446,64 @@ class Controller {
                 if (version.publishedAt > CONFIG.minDateForNewBadge) button.classList.add('recently-updated');
                 if (isDifferentBase) button.classList.add('different-basemodel');
                 if (isActive) button.classList.add('active');
-
-                modelVersionsElements.push(button);
             });
+
             applyFakeFocusSelector(modelVersionsWrap);
         };
 
-        const baseModelsCount = Object.keys(modelVersionsByBaseModel).length;
-        if (baseModelsCount > 1 && model.modelVersions.length > 4) {
-            modelVersionsByBaseModel['All'] = model.modelVersions;
+        if (baseModels.length > 1) {
+            const showAllTab = model.modelVersions.length > 4;
 
-            const specificModelLabels = { 'All': window.languagePack?.text?.all || 'All' };
-
-            Object.keys(modelVersionsByBaseModel).forEach(baseModel => {
-                const isActive = baseModel === modelVersion.baseModel;
-                const button = insertElement('button', modelVersionSelectorMenu, { class: 'badge base-model', 'data-base-model': baseModel }, specificModelLabels[baseModel] || this.#models.labels[baseModel] || baseModel);
-                insertElement('span', button, { class: 'badge-count' }, modelVersionsByBaseModel[baseModel].length);
-                if (isActive) button.classList.add('active', 'selected');
-            });
-
-            // Move "All" to start
-            const buttonAll = modelVersionSelectorMenu.querySelector('.base-model[data-base-model="All"]');
-            if (buttonAll) {
-                buttonAll.classList.add('separated-right');
-                modelVersionSelectorMenu.prepend(buttonAll);
+            if (showAllTab) {
+                const buttonAll = insertElement('button', modelVersionSelectorMenu, { class: 'badge base-model separated-right', 'data-base-model': 'All' }, window.languagePack?.text?.all || 'All');
+                insertElement('span', buttonAll, { class: 'badge-count' }, model.modelVersions.length);
             }
+
+            baseModels.forEach(baseModel => {
+                const targetVersion = modelVersionsByBaseModel[baseModel][0];
+                const label = this.#models.labels[baseModel] || baseModel;
+                const link = insertElement('a', modelVersionSelectorMenu, { class: 'badge base-model', href: getVersionHref(targetVersion), 'data-base-model': baseModel, 'data-replace-history': '', 'data-draggable-title': this.#prepareTitle([ SETTINGS.cleanModelNames ? this.#clenaModelName(model.name, model.type) : model.name, targetVersion.name, targetVersion.baseModel ]) }, label);
+                const count = modelVersionsByBaseModel[baseModel].length;
+                if (count > 1) insertElement('span', link, { class: 'badge-count' }, count);
+            });
 
             modelVersionSelectorMenu.addEventListener('click', e => {
                 if (!(e.target instanceof HTMLElement)) return;
-                const target = e.target.closest('.base-model[data-base-model]:not(.active)');
+                if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+
+                const target = e.target.closest('.base-model[data-base-model]');
+                if (!target) return;
+
                 const baseModel = target.getAttribute('data-base-model');
-                genBaseModelVersionsList(modelVersionSelectorList, baseModel);
+
+                if (baseModel === 'All') {
+                    e.preventDefault();
+                    if (!target.classList.contains('active')) {
+                        genBaseModelVersionsList(modelVersionSelectorList, 'All');
+                        this.setState({ selectedBaseModel: 'All' });
+                    }
+                    return;
+                }
+
+                if (baseModel === currentBaseModel) {
+                    e.preventDefault();
+                    if (!target.classList.contains('active')) {
+                        genBaseModelVersionsList(modelVersionSelectorList, baseModel);
+                        this.setState({ selectedBaseModel: baseModel });
+                    }
+                    return;
+                }
+
                 this.setState({ selectedBaseModel: baseModel });
             });
+
+            const initialBaseModel = (showAllTab && navigationState.selectedBaseModel === 'All') ? 'All' : currentBaseModel;
+
+            genBaseModelVersionsList(modelVersionSelectorList, initialBaseModel);
             applyFakeFocusSelector(modelVersionSelectorMenu, '.base-model');
-            genBaseModelVersionsList(modelVersionSelectorList, navigationState.selectedBaseModel || modelVersion.baseModel);
-        } else if (baseModelsCount > 1) {
-            modelVersionSelectorMenu.remove();
-            modelVersionSelectorList.classList.add('versions-inline');
-            Object.keys(modelVersionsByBaseModel).forEach(baseModel => {
-                const baseModelWrap = insertElement('div', modelVersionSelectorList, { class: 'base-model-inline separated-right' });
-                const label = createElement('div', { class: 'base-model-label', 'data-base-model': baseModel }, this.#models.labels[baseModel] || baseModel);
-                genBaseModelVersionsList(baseModelWrap, baseModel);
-                baseModelWrap.prepend(label);
-            });
         } else {
             modelVersionSelectorMenu.remove();
-            genBaseModelVersionsList(modelVersionSelectorList, modelVersion.baseModel);
+            genBaseModelVersionsList(modelVersionSelectorList, currentBaseModel);
         }
 
         // Model preview
@@ -4469,7 +4743,6 @@ class Controller {
         }
 
         // Download buttons
-        
         if (modelVersion.files.length) {
             const downloadButtons = insertElement('div', page, { class: 'model-download-files' });
             if (availabilityBadge === 'EarlyAccess' || availabilityBadge === 'Paid') downloadButtons.setAttribute('inert', '');
@@ -4513,7 +4786,7 @@ class Controller {
                 if (!group.quants[fpKey]) group.quants[fpKey] = { files: [], cache: null };
                 group.quants[fpKey].files.push(fileCopy);
             }
-    
+
             const fileNamePatterns = {};
             const prepareFileName = (fileName, fileQuants, container) => {
                 const dotIndex = fileName.lastIndexOf('.');
@@ -4625,7 +4898,7 @@ class Controller {
                 // Group Header
                 const header = insertElement('div', groupWrap, { class: 'download-group-header' });
                 insertElement('span', header, undefined, this.#types.labels[type] || type);
-                insertElement('span', header, { class: 'badge-count' }, `${files.length}`);
+                if (files.length > 1) insertElement('span', header, { class: 'badge-count' }, `${files.length}`);
 
                 // Group Files List
                 const list = insertElement('div', groupWrap, { class: 'download-file-list' });
@@ -4845,9 +5118,10 @@ class Controller {
                 // For some reason the API started returning meta.meta...
                 const meta = media.meta?.meta && Object.keys(media.meta).length < 4 ? media.meta?.meta : media.meta;
                 if (media.modelVersionIds) meta.modelVersionIds = [...media.modelVersionIds];
-                container.appendChild(this.#genImageGenerationMeta(meta, media));
+                if (meta.error) insertElement('div', container, { class: 'error-text', style: 'text-align:center;' }, `Error: ${meta.error}`);
+                else container.appendChild(this.#genImageGenerationMeta(meta, media));
             }
-            else insertElement('div', container, undefined, window.languagePack?.text?.noMeta ?? 'No generation info');
+            else insertElement('div', container, { style: 'text-align:center;' }, window.languagePack?.text?.noMeta ?? 'No generation info');
 
             // Comments
             if (EXTENSION_INSTALLED && media.stats?.commentCount) {
@@ -5011,7 +5285,7 @@ class Controller {
 
         const loadItems = ({ cursor = null, commentId = undefined } = {}) => {
             if (commentId !== undefined) {
-                return cache.commentsById[commentId] ?? this.api.fetchComment(commentId).then(comment => {
+                return cache.commentsById[commentId] ?? this.api.fetchComment({ id: commentId, entityId, entityType }).then(comment => {
                     cache.commentsById[commentId] = comment;
                     return comment;
                 });
@@ -5146,9 +5420,38 @@ class Controller {
 
         const genTimeLilpipe = date => `<div>${date.toLocaleDateString()} <span class="dark-text">${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>`;
 
+        const replaceStickerPlaceholder = (placeholder, info) => {
+            const el = createElement('div', { class: 'sticker', 'data-id': info.id, 'lilpipe-text': info.name || info.slug || info.id });
+            const widthBase = 128;
+            const width = this.#getNearestServerSize(Math.round(widthBase * this.#devicePixelRatio));
+            const src = info.url.replace('/width=128/', info.animated ? `/anim=true,optimized=true,width=${width}/` : `/optimized=true,width=${width}/`);
+            insertElement('img', el, { class: 'sticker-img', decoding: 'async', loading: 'lazy', src });
+            placeholder.replaceWith(el);
+        };
+        const resolveStickers = async list => {
+            const cached = this.#cache.stickers;
+            const toLoad = new Set();
+            const toReplace = [];
+
+            for (const s of list) {
+                if (cached.has(s.id)) replaceStickerPlaceholder(s.placeholder, cached.get(s.id));
+                else {
+                    toLoad.add(s.id);
+                    toReplace.push(s);
+                }
+            }
+
+            const resolved = await this.api.fetchStickers(Array.from(toLoad));
+            for (const s of resolved) cached.set(s.id, s);
+
+            for (const s of toReplace) {
+                if (cached.has(s.id)) replaceStickerPlaceholder(s.placeholder, cached.get(s.id));
+                else console.log('[DEBUG] there no sticker after loading', s.id);
+            }
+        };
+
         const insertItems = (items, container, cursor = null) => {
             const fragment = new DocumentFragment();
-            const isDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
 
             this.#log('Loaded comments', items);
 
@@ -5156,6 +5459,8 @@ class Controller {
                 insertElement('div', container, { class: 'replies-empty' }, '...');
                 return;
             }
+
+            const stickersToResolve = [];
 
             items.forEach(item => {
                 while (timeline[0] && timeline[0].dateISO > item.createdAt) {
@@ -5168,7 +5473,10 @@ class Controller {
                     insertTextNode(')', mark);
                 }
 
-                const card = insertElement('div', fragment, { class: 'comment', 'data-id': item.id });
+                const parentSelector = `.comment[data-id="${item.parentId}"] .replies-list`;
+                const parent = item.parentId ? fragment.querySelector(parentSelector) || container.querySelector(parentSelector) || fragment : fragment;
+
+                const card = insertElement('div', parent, { class: 'comment', 'data-id': item.id });
 
                 // Header: User Info + Meta
                 const header = insertElement('div', card, { class: 'comment-header' });
@@ -5194,23 +5502,21 @@ class Controller {
                 }
                 contentBlock.appendChild(content);
 
+                const stickers = contentBlock.querySelectorAll('.sticker[data-id]');
+                for (const sticker of stickers) {
+                    stickersToResolve.push({ placeholder: sticker, id: Number(sticker.getAttribute('data-id')) });
+                }
+
                 // Footer: Reactions + Reply Button
                 const footer = insertElement('div', card, { class: 'comment-footer' });
 
-                const reactionsByType = {};
-                item.reactions.forEach(r => {
-                    if (!reactionsByType[r.reaction]) reactionsByType[r.reaction] = { count: 0, users: [] };
-                    reactionsByType[r.reaction].count++;
-                });
-
-                const reactions = Object.keys(reactionsByType);
-                if (reactions.length) {
+                if (Object.keys(item.reactions).some(key => item.reactions[key])) {
                     const statsContainer = this.#genStats([
-                        { iconString: '👍', value: reactionsByType.Like?.count, unit: 'like' },
-                        { iconString: '👎', value: reactionsByType.Dislike?.count, unit: 'dislike' },
-                        { iconString: '😭', value: reactionsByType.Cry?.count, unit: 'cry' },
-                        { iconString: '❤️', value: reactionsByType.Heart?.count, unit: 'heart' },
-                        { iconString: '🤣', value: reactionsByType.Laugh?.count, unit: 'laugh' },
+                        { iconString: '👍', value: item.reactions.Like, unit: 'like' },
+                        { iconString: '👎', value: item.reactions.Dislike, unit: 'dislike' },
+                        { iconString: '😭', value: item.reactions.Cry, unit: 'cry' },
+                        { iconString: '❤️', value: item.reactions.Heart, unit: 'heart' },
+                        { iconString: '🤣', value: item.reactions.Laugh, unit: 'laugh' },
                     ], true);
                     statsContainer.classList.add('comment-stats');
                     footer.appendChild(statsContainer);
@@ -5247,7 +5553,10 @@ class Controller {
                                 return r;
                             })
                             .then(comment => insertItems(comment.comments, repliesContainer))
-                            .catch(() => insertItems([], repliesContainer))
+                            .catch(e => {
+                                insertItems([], repliesContainer);
+                                insertElement('span', repliesContainer, { class: 'error-text' }, `Error: ${e?.message ?? 'error generating comments'}`);
+                            })
                             .finally(() => indicator?.remove());
                             return;
                         }
@@ -5270,6 +5579,8 @@ class Controller {
                     loadComments(cursor, button);
                 }, { once: true });
             }
+
+            if (stickersToResolve.length) resolveStickers(stickersToResolve);
 
             container.appendChild(fragment);
         };
@@ -5297,7 +5608,10 @@ class Controller {
                     insertItems(result.items, container, result.cursor);
                     state.isLoaded = true;
                 })
-                .catch(() => insertItems([], container))
+                .catch(e => {
+                    insertItems([], container);
+                    insertElement('span', container, { class: 'error-text' }, `Error: ${e?.message ?? 'error generating comments'}`);
+                })
                 .finally(() => indicator?.remove());
             } else {
                 if (button) button.remove();
@@ -5689,18 +6003,23 @@ class Controller {
         const postId = rawParams.postId || rawParams.post || undefined;
 
         const isSpecific = Boolean(modelVersionId || collectionId || userId || username || postId);
+        const forcedType = isSpecific ? [] : null;
         const forcedPeriod = (collectionId || postId) ? 'AllTime' : null;
-        const baseModels = (!EXTENSION_INSTALLED || isSpecific) ? [] : SETTINGS.baseModels_images;
+        const sort = rawParams.sort && this.#listFilters.sortImages.includes(rawParams.sort) ? rawParams.sort : 'Most Reactions';
+        const period = forcedPeriod || (this.#listFilters.periodOptions.includes(rawParams.period) ? rawParams.period : 'Month');
+        const rawBaseModels = isSpecific ? [] : rawParams.baseModels?.split(',').filter(base => this.#models.options.includes(base)) || [];
+        const baseModels = isSpecific ? [] : rawBaseModels.length ? rawBaseModels : [];
+        const rawTypes = forcedType ? [] : rawParams.types?.split(',').filter(type => this.#listFilters.imagesTypeOptions.includes(type)) || [];
+        const types = forcedType || (rawTypes.length ? rawTypes : []);
 
         return {
             limit: CONFIG.perRequestLimits.images,
             withMeta: true,
             withTags: true,
-            sort: SETTINGS.sort_images,
-            period: forcedPeriod || SETTINGS.period_images,
+            sort,
+            period,
             browsingLevel: SETTINGS.browsingLevel,
-            nsfw: SETTINGS.nsfwLevel,
-            types: isSpecific ? [] : SETTINGS.image_types,
+            types,
             baseModels,
             modelVersionId,
             collectionId,
@@ -5713,7 +6032,6 @@ class Controller {
     static #genImages(options) {
         const { modelVersionId, collectionId, postId, userId, username, opCreator = null, state: navigationState = copyThis(this.#state) } = options;
         const isSpecific = Boolean(modelVersionId || collectionId || userId || username || postId);
-        const forcedPeriod = collectionId || postId ? 'AllTime' : null;
         const forcedSkipResourcesCheck = Boolean(modelVersionId);
         const navCache = this.#cache.history.get(navigationState.id) ?? {};
         const key = `images`;
@@ -5727,6 +6045,34 @@ class Controller {
         let imagesMetaById = new Map(), postsById = new Map(), hiddenImages = 0;
 
         const fragment = new DocumentFragment();
+
+        const filterKeys = [ 'baseModels', 'types', 'sort', 'period' ];
+        const startFiltersValues = {};
+        for (const key of filterKeys) startFiltersValues[key] = options[key];
+        if (!isSpecific && !options.period) startFiltersValues.period = 'Day'; // If no specific source (model version, post, etc.) is available or specified, set the default value to "Day"
+        const filter = this.#genImagesListFilters((key, newValue) => {
+            if (filterKeys.includes(key)) {
+                options[key] = newValue;
+                this.#setURLFilter(key, newValue);
+            } else savePageSettings();
+            this.#pageNavigation = Date.now();
+            infinityScroll.reload();
+        },
+        startFiltersValues,
+        {
+            baseModels: !isSpecific,
+            hideImagesWithoutResources: !forcedSkipResourcesCheck,
+            types: !isSpecific,
+            groupImagesByPost: !postId,
+            period: !(collectionId || postId)
+        });
+        const filtersObject = filter.filtersObject;
+        for (const key of filterKeys) {
+            if (typeof options[key] === 'string' && options[key].includes(',')) continue; // do not change the content if it is a list
+            options[key] = filtersObject[key];
+        }
+        fragment.appendChild(filter.element);
+
         const listWrap = createElement('div', { id: 'images-list'});
 
         const layoutConfig = {
@@ -5920,8 +6266,8 @@ class Controller {
                 'Newest': img => img.publishedAt,
                 'Oldest': img => img.publishedAt,
             };
-            const getRate = rateFns[SETTINGS.sort_images] || (() => 0);
-            const compareRate = SETTINGS.sort_images === 'Oldest' ? (a, b) => a < b : (a, b) => a > b;
+            const getRate = rateFns[options.sort] || (() => 0);
+            const compareRate = options.sort === 'Oldest' ? (a, b) => a < b : (a, b) => a > b;
             items.forEach(item => {
                 if (!(item.data instanceof Set) || item.data.size <= 1) return;
 
@@ -5962,18 +6308,6 @@ class Controller {
         listWrap.appendChild(infinityScroll.element);
 
         this.#addVirtualScroll(infinityScroll.layout);
-
-        fragment.appendChild(this.#genImagesListFilters(() => {
-            savePageSettings();
-            this.#pageNavigation = Date.now();
-            infinityScroll.reload();
-        }, {
-            baseModels_images: !isSpecific,
-            hideImagesWithoutResources: !forcedSkipResourcesCheck,
-            image_types: !isSpecific,
-            groupImagesByPost: !postId,
-            period_images: !forcedPeriod
-        }));
 
         if (infinityScroll.promise instanceof Promise) {
             const firstLoadingPlaceholder = insertElement('div', fragment, { id: 'load-more', style: 'position: absolute; width: 100%;' });
@@ -6188,7 +6522,7 @@ class Controller {
 
         // Stickers
         description.querySelectorAll('span[data-type="sticker"]').forEach(el => {
-            el.className = 'sticker';
+            el.className = 'sticker sticker-placeholder';
             const label = el.getAttribute('data-label');
             if (!el.textContent) el.textContent = `:${label}:`;
             el.removeAttribute('data-label');
@@ -6548,170 +6882,6 @@ class Controller {
         if (!codeElement) return;
 
         ImageGenerationPromptAnalyzer.analyze(codeElement, baseModel.toLowerCase());
-    }
-
-    // OLD
-    static #analyzePromptCode_old(codeElement, baseModel = '') {
-        if (!codeElement) return;
-
-        const fragment = new DocumentFragment();
-        const keywords = new Set([ 'BREAK' ]);
-        const tokenSpecs = [
-            { type: 'lora',     regex: /<lora:[^:>]+:[^>]+>/y },
-            { type: 'link',     regex: /https:\/\/[a-zA-Z0-9][-a-zA-Z0-9.]*\.[a-zA-Z]{2,}(?:\/[^\s,.:;!?)]*)?/y },
-            { type: 'escaped',  regex: /\\[\\():]/y },
-            { type: 'weight',   regex: /:-?[0-9.]+/y },
-            { type: 'bracket',  regex: /[()]/y },
-            { type: 'punct',    regex: /[,]/y },
-            { type: 'space',    regex: /\s+/y },
-            { type: 'word',     regex: /[\w\-]+/y },
-            { type: 'other',    regex: /[^\s\w]/y },
-        ];
-
-        const text = codeElement.textContent
-            .replace(/(,)(?!\s)/g, '$1 ') // Some prompts are hard to read due to missing spaces after commas
-            .replace(/\s+/g, ' ') // Collapse bloated spaces
-            .replace(/\n\s*\n\s*\n/g, '\n\n') // Collapse bloated line breaks
-            .trim();
-        const tokens = [];
-        let pos = 0;
-
-        // Tokenize
-        while (pos < text.length) {
-            let matched = false;
-            for (const { type, regex } of tokenSpecs) {
-                regex.lastIndex = pos;
-                const match = regex.exec(text);
-                if (match) {
-                    tokens.push({ type, value: match[0] });
-                    pos = regex.lastIndex;
-                    matched = true;
-                    break;
-                }
-            }
-            if (!matched) {
-                // fallback: consume one char
-                tokens.push({ type: 'unknown', value: text[pos++] });
-            }
-        }
-
-        let bracketContainers = [];
-        let weightContainer = fragment;
-        let nextLegitCLoseBracket = null;
-        let lastTextNode = null;
-        const pushText = text => {
-            if (lastTextNode) lastTextNode.textContent += text;
-            else {
-                lastTextNode = document.createTextNode(text);
-                weightContainer.appendChild(lastTextNode);
-            }
-        };
-        // 1000000 - 10**6 - precision 6
-        const round = v => Math.round(v * 1000000) / 1000000;
-        const updateCurrentWeight = (weightChange, bracketItem) => {
-            bracketItem.sum = round(bracketItem.sum * weightChange);
-            bracketItem.strength *= weightChange;
-            bracketItem.container.setAttribute('style', `--weight: ${bracketItem.sum}; --weight-strength: ${Math.round(Math.min(1, Math.sqrt(Math.abs(bracketItem.sum - 1))) * 100)}%;`);
-            bracketItem.container.setAttribute('data-weight-direction', bracketItem.sum >= 1 ? 'up' : 'down');
-            if (Math.abs(bracketItem.sum - 1) >= 1) bracketItem.container.setAttribute('data-weight-level', 'high');
-            else bracketItem.container.removeAttribute('data-weight-level');
-            bracketItem.container.setAttribute('data-weight', bracketItem.sum);
-            bracketItem.containersInside.forEach(containerInfo => updateCurrentWeight(weightChange, containerInfo));
-        };
-        const openWeight = (bracket, tokenIndex) => {
-            const currentBracket = bracketContainers.at(-1);
-            const strength = bracket === '(' ? 1.1 : 1;
-            const closeBracket = bracket === '(' ? ')' : null;
-            const sum = round((currentBracket?.sum ?? 1) * strength);
-            const container = insertElement('span', weightContainer, {
-                class: 'weight-container',
-                style: `--weight: ${sum}; --weight-strength: ${Math.round(Math.min(1, Math.sqrt(Math.abs(sum - 1))) * 100)}%;`,
-                'data-weight': sum,
-                'data-weight-direction': sum >= 1 ? 'up' : 'down'
-            });
-            if (Math.abs(sum - 1) >= 1) container.setAttribute('data-weight-level', 'high');
-            const bracketItem = { container, sum, strength, closeBracket, containersInside: [] };
-            currentBracket?.containersInside.push(bracketItem);
-            bracketContainers.push(bracketItem);
-            weightContainer = container;
-            nextLegitCLoseBracket = closeBracket;
-        };
-        const closeWeight = (bracket, tokenIndex) => {
-            const currentBracket = bracketContainers.at(-1);
-            if (currentBracket?.closeBracket !== bracket) return;
-            if (tokens[tokenIndex - 1]?.type === 'weight') {
-                const explicitWeight = Number(tokens[tokenIndex - 1].value.substring(1));
-                const weightChange = explicitWeight / currentBracket.strength;
-                updateCurrentWeight(weightChange, currentBracket);
-            };
-            bracketContainers.pop();
-            const nextBracket = bracketContainers.at(-1);
-            weightContainer = nextBracket?.container ?? fragment;
-            nextLegitCLoseBracket = nextBracket?.closeBracket ?? null;
-        };
-        const clearWeight = () => {
-            bracketContainers = [];
-            weightContainer = fragment;
-            nextLegitCLoseBracket = null;
-        };
-
-        // Highlight
-        for (let i = 0; i < tokens.length; i++) {
-            const { type, value } = tokens[i];
-
-            if (type === 'lora') {
-                insertElement('span', weightContainer, { class: 'lora' }, value);
-                // const span = insertElement('span', weightContainer, { class: 'lora' }, '<lora:');
-                // const indexEnd = value.lastIndexOf(':');
-                // insertElement('span', span, { class: 'lora-name' }, value.substring('<lora:'.length, indexEnd));
-                // span.appendChild(document.createTextNode(':'));
-                // insertElement('span', span, { class: 'lora-weight' }, value.substring(indexEnd + 1, value.length - 1));
-                // span.appendChild(document.createTextNode('>'));
-            } else if (type === 'link') {
-                const url = toURL(value);
-                if (url) {
-                    if (CONFIG.civitai_origins.has(url.origin)) {
-                        const a = insertElement('a', weightContainer, { class: 'link external-link', href: url.toString(), target: '_blank', rel: 'noopener' }, value);
-                        const { params } = this.parseCivUrl(url.toString());
-                        if (params.imageId || params.postId || params.modelId || params.articleId || params.collectionId) a.setAttribute('data-link-preview', '');
-                    } else {
-                        insertElement('span', weightContainer, { class: 'link link-not-civitai' }, value);
-                    }
-                } else {
-                    insertElement('span', weightContainer, { class: 'link' }, value);
-                }
-            } else if (type === 'bracket') {
-                if (value === '(') {
-                    openWeight(value, i);
-                    insertElement('span', weightContainer, { class: 'bracket' }, value);
-                } else if (value === ')') {
-                    if (value === nextLegitCLoseBracket) {
-                        insertElement('span', weightContainer, { class: 'bracket' }, value);
-                        closeWeight(value, i);
-                    } else {
-                        pushText(value);
-                        continue;
-                    }
-                } else {
-                    pushText(value);
-                    continue;
-                }
-            } else if (type === 'weight' && tokens[i + 1]?.value === nextLegitCLoseBracket) {
-                insertElement('span', weightContainer, { class: 'weight' }, value);
-            } else if (type === 'word' && keywords.has(value)) {
-                if (value === 'BREAK') clearWeight();
-                insertElement('span', weightContainer, { class: 'keyword', 'data-keyword': value }, value);
-            } else {
-                pushText(value);
-                continue;
-            }
-
-            lastTextNode = null;
-        }
-
-        // Apply
-        codeElement.textContent = '';
-        codeElement.appendChild(fragment);
     }
 
     static #analyzeTextColors(element, options) {
@@ -7095,7 +7265,7 @@ class Controller {
                 if (href) el.href = href;
                 if (air) el.setAttribute('data-air', air);
                 const titleElement = insertElement('span', el, { class: 'meta-resource-name link-preview-position' });
-                insertElement('span', titleElement, { class: 'model-name' }, title);
+                insertElement('span', titleElement, { class: 'model-name' }, SETTINGS.cleanModelNames ? this.#clenaModelName(title) : title);
                 titleElement.appendChild(document.createTextNode(' '));
                 if(version) insertElement('strong', titleElement, { class: 'model-version-name' }, version);
                 if (type?.toLowerCase() === 'lora' && href) { // Checking href to avoid displaying weight on errors
@@ -7306,12 +7476,12 @@ class Controller {
                     fetchPromise = this.api.fetchModelVersionInfo(item.hash, true).catch(() => {
                         if (item.hash.length <= 10) return null;
 
-                        const AutoV2 = item.hash.substring(0, 10);
+                        const AutoV2 = item.hash.substring(0, 10).toUpperCase();
                         if (this.#cache.modelVersions.has(AutoV2)) return this.#cache.modelVersions.get(AutoV2);
 
                         return this.api.fetchModelVersionInfo(AutoV2, true).then(info => {
                             const baseHash = item.hash.toUpperCase();
-                            if (!info.files?.some(file => file.hashes?.SHA256?.toUpperCase().startsWith(baseHash))) return null;
+                            if (!info?.files?.some(file => file.hashes?.SHA256?.toUpperCase().startsWith(baseHash))) return null;
 
                             if (!this.#cache.modelVersions.has(AutoV2)) this.#cache.modelVersions.set(AutoV2, info);
                             return info;
@@ -7442,7 +7612,7 @@ class Controller {
 
                 ctx.cardSizeStyle = `width: ${itemWidth}px; height: ${itemHeight}px;`;
 
-                let cardClassName = 'card model-card';
+                let cardClassName = 'card model-card article-card';
                 const card = createElement('a', { 'data-id': article.id, href: `#articles?article=${article.id}`, style: ctx.cardSizeStyle, 'data-draggable-title': article.title });
 
                 ctx.previewMedia = article.coverImage && article.coverImage.nsfwLevel <= SETTINGS.browsingLevel ? article.coverImage : null;
@@ -7502,10 +7672,16 @@ class Controller {
                 const cardContentBottom = insertElement('div', cardContentWrap, { class: 'card-content-bottom' });
 
                 // Article category
-                if (article.category) insertElement('div', cardContentTop, { class: 'badge model-type' }, article.category);
+                if (article.category) {
+                    const badge = insertElement('div', cardContentTop, { class: 'badge model-type' }, article.category);
+                    if (article.user?.isModerator) badge.prepend(getIcon('civitai'));
+                }
 
                 // Creator
-                if (article.user) cardContentBottom.appendChild(this.#genUserBlock(article.user));
+                if (article.user) {
+                    cardContentBottom.appendChild(this.#genUserBlock(article.user));
+                    if (article.user.isModerator) card.classList.add('by-moderator');
+                }
 
                 // Article Name
                 insertElement('div', cardContentBottom, { class: 'model-name' }, article.title);
@@ -7553,6 +7729,18 @@ class Controller {
                     { icon: 'eye', value: stats.viewCount, unit: 'view' }
                 ], statsRight);
 
+                // Collapsed articles
+                if (article._collapsedArticles?.length) {
+                    card.classList.add('has-collapsed');
+                    const collapsedWrap = insertElement('div', cardContentBottom, { class: 'collapsed-articles' });
+                    insertElement('div', collapsedWrap, { class: 'collapsed-articles-header' }, `+${article._collapsedArticles.length} more`);
+
+                    const collapsedList = insertElement('div', collapsedWrap, { class: 'collapsed-articles-list' });
+                    for (const item of article._collapsedArticles) {
+                        insertElement('a', collapsedList, { class: 'collapsed-article-link', href: `#articles?article=${item.id}` }, item.title);
+                    }
+                }
+
                 // actual image
                 if (previewMedia) {
                     mediaContainer.setAttribute('data-id', article.coverImage.id);
@@ -7578,8 +7766,10 @@ class Controller {
 
                 ctx.cardSizeStyle = `width: ${itemWidth}px; height: ${itemHeight}px;`;
 
+                if (SETTINGS.cleanModelNames && model.cleanName === undefined) model.cleanName = this.#clenaModelName(model.name, model.type);
+
                 let cardClassName = 'card model-card';
-                const card = createElement('a', { 'data-id': model.id, href: `#models?model=${model.id}&version=${encodeURIComponent(modelVersion.name)}`, style: ctx.cardSizeStyle, 'data-draggable-title': `${model.name} | ${modelVersion.name}` });
+                const card = createElement('a', { 'data-id': model.id, href: `#models?model=${model.id}&version=${encodeURIComponent(modelVersion.name)}`, style: ctx.cardSizeStyle, 'data-draggable-title': `${SETTINGS.cleanModelNames ? model.cleanName : model.name} | ${modelVersion.name}` });
 
                 // Select image
                 const previewMedia = modelVersion.images?.find(media => media.nsfwLevel <= SETTINGS.browsingLevel);
@@ -7712,7 +7902,7 @@ class Controller {
                 if (model.creator) cardContentBottom.appendChild(this.#genUserBlock(model.creator));
 
                 // Model Name
-                insertElement('div', cardContentBottom, { class: 'model-name' }, model.name);
+                insertElement('div', cardContentBottom, { class: 'model-name' }, SETTINGS.cleanModelNames && model.cleanName ? model.cleanName : model.name);
                 if (modelVersion.name) {
                     const wrap = insertElement('div', cardContentBottom, { class: 'model-name model-version-name' }, `${modelVersion.name} • `);
                     insertElement('relative-time', wrap, { datetime: modelVersion.publishedAt });
@@ -7773,7 +7963,7 @@ class Controller {
                 ctx.cardSizeStyle = `width: ${itemWidth}px; height: ${ctx.itemHeight}px;`;
 
                 let cardClassName = 'card image-card';
-                const card = createElement('a', { 'data-id': image.id, href: `#images?image=${encodeURIComponent(image.id)}&nsfw=${image.browsingLevel ? this.#convertNSFWLevelToString(image.browsingLevel) : image.nsfw}`, style: ctx.cardSizeStyle, 'data-draggable-title': draggableTitle });
+                const card = createElement('a', { 'data-id': image.id, href: `#images?image=${encodeURIComponent(image.id)}&nsfw=${image.browsingLevel ? this.#convertNSFWLevelToString(image.browsingLevel) : image.nsfwLevel ?? image.nsfw}`, style: ctx.cardSizeStyle, 'data-draggable-title': draggableTitle });
 
                 if (!image.hashColor && image.hash) {
                     image.hashColor = Blurhash.toHex(image.hash);
@@ -7882,7 +8072,7 @@ class Controller {
     }
 
     static #genModel3dCardProgressive = [
-        
+
     ];
 
     static #genModel3dCard(model3d, options) {
@@ -7933,15 +8123,16 @@ class Controller {
             else insertElement('div', container, { class: 'no-media' }, userInfo.username?.substring(0, 2) ?? 'NM');
         }
 
+        const hasBadge = userInfo.group || userInfo.isModerator;
         const usernameText = userInfo.url && userInfo.url[0] === '#'
-            ? insertElement('a', container, { href: userInfo.url }, userInfo.username)
-            : insertElement('span', container, undefined, userInfo.username);
+            ? insertElement('a', container, { class: 'user-username' + (hasBadge ? ' has-badge' : ''), href: userInfo.url }, userInfo.username)
+            : insertElement('span', container, { class: 'user-username' + (hasBadge ? ' has-badge' : '')}, userInfo.username);
 
         if (userInfo.group) {
             if (userInfo.group === 'OP') insertElement('div', usernameText, { class: 'badge user-group', 'data-group': 'OP' }, 'OP');
         }
         if (userInfo.isModerator) {
-            const badge = insertElement('div', container, { class: 'user-badge' });
+            const badge = insertElement('div', usernameText, { class: 'user-badge' });
             badge.appendChild(getIcon('civitai'));
         }
 
@@ -8346,57 +8537,100 @@ class Controller {
         });
     }
 
-    static #genArticlesListFilters(onAnyChange, options = {}) {
-        const { period_articles = true } = options;
-        const sortOptions = [ 'Most Bookmarks', 'Most Reactions', 'Most Comments', 'Most Collected', 'Newest', 'Recently Updated' ];
+    static #genArticlesListFilters(onAnyChange, startValues, options = {}) {
+        const { period = true } = options;
 
+        const filterValueDefault = {
+            sort: {
+                value: 'Recently Updated',
+                options: this.#listFilters.sortArticles
+            },
+            period: {
+                value: 'Month',
+                options: this.#listFilters.periodOptions
+            }
+        };
+
+        // Prepare filter object
+        const filtersObject = {};
+        for (const key in filterValueDefault) {
+            const rawValue = startValues?.[key];
+            const value =  typeof rawValue === 'string' && rawValue.includes(',') ? rawValue.split(',')[0].trim() : rawValue;
+            filtersObject[key] = value && filterValueDefault[key].options.includes(value) ? value : filterValueDefault[key].value;
+        }
+
+        const setValueList = (key, value) => {
+            filtersObject[key] = value && filterValueDefault[key].options.includes(value) ? value : filterValueDefault[key].value;
+        };
+        const getValueList = (key) => {
+            return filtersObject[key];
+        };
         const list = [
             { type: 'list',
-                key: 'sort_articles',
+                key: 'sort',
                 label: window.languagePack?.text?.sort ?? 'Sort',
-                options: sortOptions,
-                labels: this.#listFilters.genLabels(sortOptions, 'sortOptions')
+                options: filterValueDefault.sort.options,
+                setValue: newValue => setValueList('sort', newValue),
+                getValue: () => getValueList('sort'),
+                labels: this.#listFilters.genLabels(filterValueDefault.sort.options, 'sortOptions')
             },
-            period_articles ? { type: 'list',
-                key: 'period_articles',
+            period ? { type: 'list',
+                key: 'period',
                 label: window.languagePack?.text?.period ?? 'Period',
-                options: this.#listFilters.periodOptions,
-                labels: this.#listFilters.genLabels(this.#listFilters.periodOptions, 'periodOptions')
-            } : null,
-            { type: 'list',
-                key: 'nsfwLevel',
-                label: window.languagePack?.text?.nsfw ?? 'NSFW',
-                options: this.#listFilters.nsfwOptions,
-                labels: this.#listFilters.genLabels(this.#listFilters.nsfwOptions, 'nsfwOptions'),
-                setValue: newValue => {
-                    SETTINGS.nsfwLevel = newValue;
-                    SETTINGS.browsingLevel = this.#listFilters.browsingLevels[newValue] ?? 4;
-                    SETTINGS.nsfw = SETTINGS.browsingLevel >= 4;
-                }
-            }
+                options: filterValueDefault.period.options,
+                setValue: newValue => setValueList('period', newValue),
+                getValue: () => getValueList('period'),
+                labels: this.#listFilters.genLabels(filterValueDefault.period.options, 'periodOptions')
+            } : null
         ];
 
-        return this.#genFilters(list, onAnyChange);
+        return {
+            filtersObject,
+            element: this.#genFilters(list, onAnyChange)
+        };
     }
 
-    static #genImagesListFilters(onAnyChange, options = {}) {
-        const { baseModels_images = true, image_types = true, groupImagesByPost = true, period_images = true, hideImagesWithoutResources = true } = options;
+    static #genImagesListFilters(onAnyChange, startValues, options = {}) {
+        const { baseModels = true, types = true, groupImagesByPost = true, period = true, hideImagesWithoutResources = true } = options;
         const modelBadges = { image: 'image', video: 'movie', audio: 'music', edit: 'edit', closed: 'lock' };
         const modelBadgesOrder = [ 'closed', 'edit', 'image', 'video', 'audio' ];
 
         const hideUnpopular = SETTINGS.hideUnpopularModels;
         const hideClosed = SETTINGS.hideClosedModels;
+        const collapseTurbo = SETTINGS.collapseTurbo;
         const hideSet = hideUnpopular ? new Set(CONFIG.filters.unpopularModels) : null;
         const modelsTags = this.#models.tags;
-        const modelsOptions = [
-            'All',
-            ...this.#models.options.filter(m => {
-                if (hideSet?.has(m)) return false;
-                if (hideClosed && modelsTags[m]?.includes('closed')) return false;
-                return true;
-            })
-        ];
+        const collapsedModels = this.#models.collapse;
+        const collapseHideList = this.#models.collapseHideList;
 
+        const filterValueDefault = {
+            baseModels: {
+                value: 'All',
+                options: [
+                    'All',
+                    ...this.#models.options.filter(m => {
+                        if (hideSet?.has(m)) return false;
+                        if (hideClosed && modelsTags[m]?.includes('closed')) return false;
+                        if (collapseTurbo && collapseHideList.has(m)) return false;
+                        return true;
+                    })
+                ]
+            },
+            types: {
+                value: 'All',
+                options: [ 'All', ...this.#listFilters.imagesTypeOptions ]
+            },
+            sort: {
+                value: 'Most Reactions',
+                options: this.#listFilters.sortImages
+            },
+            period: {
+                value: 'Month',
+                options: this.#listFilters.periodOptions
+            }
+        };
+
+        const modelsOptions = filterValueDefault.baseModels.options;
         const modelsBadges = {};
         for (const model of modelsOptions) {
             const tags = modelsTags[model];
@@ -8413,8 +8647,32 @@ class Controller {
             modelsBadges[model] = badges;
         }
 
-        const imagesTypeOptions = [ "All", "image", "video" ];
-        const sortOptions = [ "Most Reactions", "Most Comments", "Most Collected", "Newest", "Oldest" ]; // "Random": Random sort requires a collectionId
+        // Prepare filter object
+        const filtersObject = {};
+        for (const key in filterValueDefault) {
+            const rawValue = startValues?.[key];
+            const value =  typeof rawValue === 'string' && rawValue.includes(',') ? rawValue.split(',')[0].trim() : rawValue;
+            filtersObject[key] = value && filterValueDefault[key].options.includes(value) ? value : filterValueDefault[key].value;
+        }
+
+        const setBaseModel = (value) => {
+            if (!value || !filterValueDefault.baseModels.options.includes(value)) {
+                filtersObject.baseModels = filterValueDefault.baseModels.value;
+                return filtersObject.baseModels;
+            }
+            filtersObject.baseModels = collapseTurbo && collapsedModels[value] ? collapsedModels[value].join(',') : value;
+            return filtersObject.baseModels;
+        };
+
+        const setValueList = (key, value) => {
+            filtersObject[key] = value && filterValueDefault[key].options.includes(value) ? value : filterValueDefault[key].value;
+            return filtersObject[key];
+        };
+        const getValueList = (key) => {
+            const rawValue = filtersObject[key];
+            const value =  typeof rawValue === 'string' && rawValue.includes(',') ? rawValue.split(',')[0].trim() : rawValue;
+            return value;
+        };
 
         const list = [
             { type: 'dropdown',
@@ -8441,71 +8699,93 @@ class Controller {
                     } : null
                 ]
             },
-            EXTENSION_INSTALLED && baseModels_images ? { type: 'list',
-                key: 'baseModels_images',
+            baseModels ? { type: 'list',
+                key: 'baseModels',
                 id: 'baseModels',
                 label: window.languagePack?.text?.model ?? 'Model',
-                options: modelsOptions,
-                labels: this.#listFilters.genLabels(modelsOptions, 'modelLabels', this.#models.labels),
+                options: filterValueDefault.baseModels.options,
+                labels: this.#listFilters.genLabels(filterValueDefault.baseModels.options, 'modelLabels', this.#models.labels),
                 badges: modelsBadges,
                 tags: modelsTags,
-                setValue: newValue => SETTINGS.baseModels_images = newValue === 'All' ? [] : [ newValue ],
-                getValue: () => SETTINGS.baseModels_images.length ? (SETTINGS.baseModels_images.length > 1 ? SETTINGS.baseModels_images : SETTINGS.baseModels_images[0]) : 'All'
+                setValue: newValue => setBaseModel(newValue),
+                getValue: () => getValueList('baseModels'),
             } : null,
-            image_types ? { type: 'list',
-                key: 'image_types',
+            types ? { type: 'list',
+                key: 'types',
                 label: window.languagePack?.text?.imageType ?? 'Type',
-                options: imagesTypeOptions,
-                labels: this.#listFilters.genLabels(imagesTypeOptions, 'imageTypeOptions'),
-                setValue: newValue => SETTINGS.image_types = newValue === 'All' ? [] : [ newValue ],
-                getValue: () => SETTINGS.image_types.length ? (SETTINGS.image_types.length > 1 ? SETTINGS.image_types : SETTINGS.image_types[0]) : 'All'
+                options: filterValueDefault.types.options,
+                labels: this.#listFilters.genLabels(filterValueDefault.types.options, 'imageTypeOptions'),
+                setValue: newValue => setValueList('types', newValue),
+                getValue: () => getValueList('types'),
             } : null,
             { type: 'list',
-                key: 'sort_images',
+                key: 'sort',
                 label: window.languagePack?.text?.sort ?? 'Sort',
-                options: sortOptions,
-                labels: this.#listFilters.genLabels(sortOptions, 'sortOptions')
+                options: filterValueDefault.sort.options,
+                setValue: newValue => setValueList('sort', newValue),
+                getValue: () => getValueList('sort'),
+                labels: this.#listFilters.genLabels(filterValueDefault.sort.options, 'sortOptions')
             },
-            period_images ? { type: 'list',
-                key: 'period_images',
+            period ? { type: 'list',
+                key: 'period',
                 label: window.languagePack?.text?.period ?? 'Period',
-                options: this.#listFilters.periodOptions,
-                labels: this.#listFilters.genLabels(this.#listFilters.periodOptions, 'periodOptions')
-            } : null,
-            { type: 'list',
-                key: 'nsfwLevel',
-                label: window.languagePack?.text?.nsfw ?? 'NSFW',
-                options: this.#listFilters.nsfwOptions,
-                labels: this.#listFilters.genLabels(this.#listFilters.nsfwOptions, 'nsfwOptions'),
-                setValue: newValue => {
-                    SETTINGS.nsfwLevel = newValue;
-                    SETTINGS.browsingLevel = this.#listFilters.browsingLevels[newValue] ?? 4;
-                    SETTINGS.nsfw = SETTINGS.browsingLevel >= 4;
-                }
-            }
+                options: filterValueDefault.period.options,
+                setValue: newValue => setValueList('period', newValue),
+                getValue: () => getValueList('period'),
+                labels: this.#listFilters.genLabels(filterValueDefault.period.options, 'periodOptions')
+            } : null
         ];
 
-        return this.#genFilters(list, onAnyChange);
+        return {
+            filtersObject,
+            element: this.#genFilters(list, onAnyChange)
+        };
     }
 
-    static #genModelsListFilters(onAnyChange, options = {}) {
+    static #genModelsListFilters(onAnyChange, startValues, options = {}) {
         const { period = true, types = true, checkpointType = true, baseModels = true } = options;
         const modelBadges = { image: 'image', video: 'movie', audio: 'music', edit: 'edit', closed: 'lock' };
         const modelBadgesOrder = [ 'closed', 'edit', 'image', 'video', 'audio' ];
-
         const hideUnpopular = SETTINGS.hideUnpopularModels;
         const hideClosed = SETTINGS.hideClosedModels;
+        const collapseTurbo = SETTINGS.collapseTurbo;
         const hideSet = hideUnpopular ? new Set(CONFIG.filters.unpopularModels) : null;
         const modelsTags = this.#models.tags;
-        const modelsOptions = [
-            'All',
-            ...this.#models.options.filter(m => {
-                if (hideSet?.has(m)) return false;
-                if (hideClosed && modelsTags[m]?.includes('closed')) return false;
-                return true;
-            })
-        ];
+        const collapsedModels = this.#models.collapse;
+        const collapseHideList = this.#models.collapseHideList;
 
+        const filterValueDefault = {
+            baseModels: {
+                value: 'All',
+                options: [
+                    'All',
+                    ...this.#models.options.filter(m => {
+                        if (hideSet?.has(m)) return false;
+                        if (hideClosed && modelsTags[m]?.includes('closed')) return false;
+                        if (collapseTurbo && collapseHideList.has(m)) return false;
+                        return true;
+                    })
+                ]
+            },
+            types: {
+                value: 'Checkpoint',
+                options: [ 'All', ...this.#types.options]
+            },
+            checkpointType: {
+                value: 'All',
+                options: this.#listFilters.checkpointTypes
+            },
+            sort: {
+                value: 'Highest Rated',
+                options: this.#listFilters.sortModels
+            },
+            period: {
+                value: 'Month',
+                options: this.#listFilters.periodOptions
+            }
+        };
+
+        const modelsOptions = filterValueDefault.baseModels.options;
         const modelsBadges = {};
         for (const model of modelsOptions) {
             const tags = modelsTags[model];
@@ -8522,9 +8802,32 @@ class Controller {
             modelsBadges[model] = badges;
         }
 
-        const typeOptions = [ 'All', ...this.#types.options];
-        const trainedOrMergedOptions = [ 'All', 'Trained', 'Merge' ];
-        const sortOptions = [ "Highest Rated", "Most Downloaded", "Most Liked", "Most Discussed", "Most Collected", "Most Images", "Newest", "Oldest" ];
+        // Prepare filter object
+        const filtersObject = {};
+        for (const key in filterValueDefault) {
+            const rawValue = startValues?.[key];
+            const value =  typeof rawValue === 'string' && rawValue.includes(',') ? rawValue.split(',')[0].trim() : rawValue;
+            filtersObject[key] = value && filterValueDefault[key].options.includes(value) ? value : filterValueDefault[key].value;
+        }
+
+        const setBaseModel = (value) => {
+            if (!value || !filterValueDefault.baseModels.options.includes(value)) {
+                filtersObject.baseModels = filterValueDefault.baseModels.value;
+                return filtersObject.baseModels;
+            }
+            filtersObject.baseModels = collapseTurbo && collapsedModels[value] ? collapsedModels[value].join(',') : value;
+            return filtersObject.baseModels;
+        };
+
+        const setValueList = (key, value) => {
+            filtersObject[key] = value && filterValueDefault[key].options.includes(value) ? value : filterValueDefault[key].value;
+            return filtersObject[key];
+        };
+        const getValueList = (key) => {
+            const rawValue = filtersObject[key];
+            const value =  typeof rawValue === 'string' && rawValue.includes(',') ? rawValue.split(',')[0].trim() : rawValue;
+            return value;
+        };
 
         const list = [
             { type: 'dropdown',
@@ -8543,52 +8846,50 @@ class Controller {
                 key: 'baseModels',
                 id: 'baseModels',
                 label: window.languagePack?.text?.model ?? 'Model',
-                options: modelsOptions,
-                labels: this.#listFilters.genLabels(modelsOptions, 'modelLabels', this.#models.labels),
+                options: filterValueDefault.baseModels.options,
+                labels: this.#listFilters.genLabels(filterValueDefault.baseModels.options, 'modelLabels', this.#models.labels),
                 badges: modelsBadges,
                 tags: modelsTags,
-                setValue: newValue => SETTINGS.baseModels = newValue === 'All' ? [] : [ newValue ],
-                getValue: () => SETTINGS.baseModels.length ? (SETTINGS.baseModels.length > 1 ? SETTINGS.baseModels : SETTINGS.baseModels[0]) : 'All'
+                setValue: newValue => setBaseModel(newValue),
+                getValue: () => getValueList('baseModels'),
             } : null,
             types ? { type: 'list',
                 key: 'types',
                 label: window.languagePack?.text?.type ?? 'Type',
-                options: typeOptions,
-                labels: this.#listFilters.genLabels(typeOptions, 'typeOptions', this.#types.labels),
-                setValue: newValue => SETTINGS.types = newValue === 'All' ? [] : [ newValue ],
-                getValue: () => SETTINGS.types.length ? (SETTINGS.types.length > 1 ? SETTINGS.types : SETTINGS.types[0]) : 'All'
+                options: filterValueDefault.types.options,
+                setValue: newValue => setValueList('types', newValue),
+                getValue: () => getValueList('types'),
+                labels: this.#listFilters.genLabels(filterValueDefault.types.options, 'typeOptions', this.#types.labels)
             } : null,
             checkpointType ? { type: 'list',
                 key: 'checkpointType',
                 label: window.languagePack?.text?.origin ?? 'Origin',
-                options: trainedOrMergedOptions,
-                labels: this.#listFilters.genLabels(trainedOrMergedOptions, 'checkpointTypeOptions')
+                options: filterValueDefault.checkpointType.options,
+                setValue: newValue => setValueList('checkpointType', newValue),
+                getValue: () => getValueList('checkpointType'),
+                labels: this.#listFilters.genLabels(filterValueDefault.checkpointType.options, 'checkpointTypeOptions')
             } : null,
             { type: 'list',
                 key: 'sort',
                 label: window.languagePack?.text?.sort ?? 'Sort',
-                options: sortOptions,
-                labels: this.#listFilters.genLabels(sortOptions, 'sortOptions')
+                options: filterValueDefault.sort.options,
+                setValue: newValue => setValueList('sort', newValue),
+                getValue: () => getValueList('sort'),
+                labels: this.#listFilters.genLabels(filterValueDefault.sort.options, 'sortOptions')
             },
             period ? { type: 'list',
                 key: 'period',
                 label: window.languagePack?.text?.period ?? 'Period',
-                options: this.#listFilters.periodOptions,
-                labels: this.#listFilters.genLabels(this.#listFilters.periodOptions, 'periodOptions')
-            } : null,
-            { type: 'list',
-                key: 'nsfwLevel',
-                label: window.languagePack?.text?.nsfw ?? 'NSFW',
-                options: this.#listFilters.nsfwOptions,
-                labels: this.#listFilters.genLabels(this.#listFilters.nsfwOptions, 'nsfwOptions'),
-                setValue: newValue => {
-                    SETTINGS.nsfwLevel = newValue;
-                    SETTINGS.browsingLevel = this.#listFilters.browsingLevels[newValue] ?? 4;
-                    SETTINGS.nsfw = SETTINGS.browsingLevel >= 4;
-                }
-            }
+                options: filterValueDefault.period.options,
+                setValue: newValue => setValueList('period', newValue),
+                getValue: () => getValueList('period'),
+                labels: this.#listFilters.genLabels(filterValueDefault.period.options, 'periodOptions')
+            } : null
         ];
-        return this.#genFilters(list, onAnyChange);
+        return {
+            filtersObject,
+            element: this.#genFilters(list, onAnyChange)
+        };
     }
 
     static #genFilters(list, onAnyChange) {
@@ -8609,7 +8910,7 @@ class Controller {
                         label: item.label,
                         onchange: ({ newValue }) => {
                             SETTINGS[item.key] = newValue;
-                            onAnyChange?.();
+                            onAnyChange?.(item.key, newValue);
                         }
                     });
 
@@ -8632,9 +8933,11 @@ class Controller {
                     badges: rule.badges,
                     value,
                     onchange: ({ newValue }) => {
-                        if (rule.setValue) rule.setValue(newValue);
-                        else SETTINGS[rule.key] = newValue;
-                        onAnyChange?.();
+                        if (rule.setValue) {
+                            const editedValue = rule.setValue(newValue);
+                            if (editedValue) newValue = editedValue;
+                        } else SETTINGS[rule.key] = newValue;
+                        onAnyChange?.(rule.key, newValue);
                     }
                 });
 
@@ -8926,8 +9229,7 @@ class Controller {
 
             if (lazyOptionsGenerator) lazyOptionsGenerator();
 
-            optionsListElement.classList.add('list-visible');
-            selectedOptionElement.classList.add('list-visible');
+            element.classList.add('list-visible');
             if (!isClicking) selectedOptionElement.classList.add('keyboard-focus');
             searchInput.value = '';
             optionsListElement.querySelector('.option-focus')?.classList.remove('option-focus');
@@ -8938,8 +9240,7 @@ class Controller {
         };
         const onfocusout = e => {
             if (!listVisible) return;
-            optionsListElement.classList.remove('list-visible');
-            selectedOptionElement.classList.remove('list-visible');
+            element.classList.remove('list-visible');
             selectedOptionElement.classList.remove('keyboard-focus');
             searchInput.classList.add('hidden');
             listVisible = false;
@@ -9095,6 +9396,10 @@ class Controller {
         return this.#nsfwLevels.string[nsfwLevel] ?? this.#nsfwLevels.sort.find(lvl => lvl.minLevel <= nsfwLevel)?.string ?? 'true';
     }
 
+    static #clenaModelName(rawModelName, type = '') {
+        return ModelNameCleaner.clean(rawModelName, type);
+    }
+
     // 10000 - 10**4 - precision 4
     static #round(v) {
         return Math.round(v * 10000) / 10000;
@@ -9192,6 +9497,18 @@ class Controller {
 
     static saveState() {
         history.replaceState(this.state, '', this.#page);
+    }
+
+    static #setURLFilter(filterKey, filterValue) {
+        const page = this.#page || '#home';
+
+        const [ pageId, paramString ] = page.split('?') ?? [];
+
+        const searchParams = new URLSearchParams(paramString || '');
+        searchParams.set(filterKey, filterValue);
+
+        this.#page = `${pageId}?${searchParams.toString()}`;
+        this.saveState();
     }
 
     static navigate({ hash = '#home', title = '', historyMode = 'push' }) {
@@ -9545,6 +9862,712 @@ function getIcon(name, original = false) {
     return iconsCache.get(iconName)?.cloneNode(true) ?? addIconToCache(name, original);
 }
 
+// Clean model names (by Gemini 4 Helium)
+class ModelNameCleaner {
+    // Ambiguous single words from enums: never strip standalone, only as part of full phrases
+    static #AMBIGUOUS_SINGLE_WORDS = new Set([
+        'lens', 'muse', 'mai', 'reve', 'odor', 'other', 'model', 'image', 'video', 'audio', 'music',
+        'turbo', 'base', 'design', 'layer', 'nano', 'banana', 'gemini', 'omni', 'seed', 'standard',
+        'upscaler', 'poses', 'detection', 'wildcards', 'negative', 'config', 'archive', 'data',
+        'text', 'vision', 'encoder', 'pruned', 'diffusion', 'enhancement', 'training', 'workflow',
+        'style', 'character', 'concept'
+    ]);
+
+    // Unambiguous single architecture tokens (including common Civitai abbreviations)
+    static #CORE_ARCH_TOKENS = new Set([
+        // SD / SDXL / Pony / Illustrious / NoobAI
+        'sd', 'sd14', 'sd1.4', 'sd15', 'sd1.5', 'sd2', 'sd20', 'sd2.0', 'sd21', 'sd2.1',
+        'sd3', 'sd35', 'sd3.5', 'sdxl', 'pdxl', 'xl', 'cnxl',
+        'pony', 'ponyxl', 'il', 'ill', 'illu', 'ilxl', 'illustrious', 'illustriousxl',
+        'noob', 'noobai', 'noobxl', 'nai', 'naixl', 'nai5', 'playground', 'cascade',
+        'rouwei', 'ckxl', 'vpred', 'epred',
+        // Flux
+        'flux', 'flux1', 'flux.1', 'flux2', 'flux.2', 'flux3', 'flux.3',
+        'f1', 'f1d', 'f1k', 'f1s', 'f2k', 'klein', 'klein4b', 'klein9b', 'flux3klein',
+        // Modern image / video / 3D / audio bases
+        'anima', 'anima2', 'ani', 'auraflow', 'boogu', 'chroma', 'cogvideox', 'ernie', 'fibo', 'grok',
+        'happyhorse', 'happywan', 'hidream', 'hunyuan', 'hunyuan3d', 'ideogram', 'ideo', 'ideo4',
+        'imagen4', 'kling', 'kolors', 'krea', 'krea2', 'krea3', 'kr2',
+        'ltx', 'ltx2', 'ltx23', 'ltx25', 'ltxv', 'ltxv2', 'lumina', 'mageflow',
+        'ming', 'minimax', 'h3', 'h3i', 'h3image', 'mochi', 'moss',
+        'pixal3d', 'pixart', 'polygen', 'qwen', 'qwen2', 'qwen21', 'qw2', 'qw21', 'qw3', 'qwenvl',
+        'qwenimage', 'seedance', 'seedream', 'sonilo', 'sora', 'svd', 'trellis.2', 'tripo',
+        'veo', 'vidu', 'wan', 'wan21', 'wan22', 'wan25', 'wan27', 'wan30',
+        'yue2', 'zimage', 'z-image', 'zimageturbo', 'zimagebase', 'zit', 'zib', 'zbase', 'zturbo', 'ace'
+    ]);
+
+    // Technical model types (safe to strip inside brackets/segments)
+    static #MODEL_TYPE_TOKENS = new Set([
+        'lora', 'lycoris', 'dora', 'locon', 'loha', 'hypernetwork', 'textualinversion',
+        'aestheticgradient', 'controlnet', 'motionmodule', 'vae', 'textencoder', 'unet',
+        'clipvision', 'comfyworkflows', 'workflows', 'visionlanguage', 'clip', 'llm', 'ckpt',
+        'checkpoint', 'safetensors', 'weights'
+    ]);
+
+    // Modifier tokens allowed only alongside CORE_ARCH_TOKENS / MODEL_TYPE_TOKENS
+    static #ARCH_MODIFIER_TOKENS = new Set([
+        'image', 'video', 'audio', 'music', 'design', 'layer', 'turbo', 'base', 'klein',
+        'dev', 'schnell', 'distilled', 'hyper', 'lightning', 'lcm', 'unclip', 'pro', 'lite', 'mini',
+        'large', 'medium', 'small', 'xt', 'd', 's', 'k', 'a', 'e', 'o1', 'h3', 'q1',
+        'fp8', 'fp16', 'bf16', 'int8', 'gguf', 'eps', 'vpred', 'v-pred', 'epred', 'e-pred',
+        't2i', 'i2v', 't2v', 'i2i', 'ti2v', 'fl2v', '480p', '720p', '768',
+        'inpainting', 'refiner', 'pix2pix', 'standard', 'for', 'and', 'compatible', 'support', 'ready',
+        'ai', 'xl', 'ver', 'version', 'only', 'model', 'models', 'edit', 'sft'
+    ]);
+
+    // Full phrases from /api/v1/enums plus common unofficial aliases
+    static #RAW_ENUM_PHRASES = [
+        // ModelType
+        'Checkpoint', 'TextualInversion', 'Hypernetwork', 'AestheticGradient', 'LORA', 'LoCon', 'DoRA',
+        'Controlnet', 'MotionModule', 'VAE', 'TextEncoder', 'UNet', 'CLIPVision', 'Workflows',
+        'ComfyWorkflows', 'VisionLanguage', 'CLIP', 'LLM',
+        // ActiveBaseModel + BaseModel
+        'Anima', 'Anima Turbo', 'Anima Base', 'Anima 2.9B', 'AuraFlow', 'Chroma', 'CogVideoX',
+        'Ernie', 'Ernie Turbo', 'Flux.1 S', 'Flux.1 D', 'Flux.1 Krea', 'Flux.1 Kontext',
+        'Flux.2 D', 'Flux 2 Klein', 'Flux.2 Klein 9B', 'Flux.2 Klein 9B-base',
+        'Flux.2 Klein 4B', 'Flux.2 Klein 4B-base', 'Klein 4B', 'Klein 9B',
+        'Flux.3', 'Flux.3 Klein', 'Flux.3 Klein-base', 'Flux 3 Video',
+        'MOSS', 'MOSS Base', 'MOSS Image', 'MOSS Image Turbo', 'Fibo 2.0', 'Fibo 2.0 Turbo',
+        'Grok', 'HappyHorse', 'HappyWan', 'HiDream', 'HiDream-O1', 'Hunyuan 1', 'Hunyuan Video',
+        'Ideogram 4.0', 'Ideogram 4.5', 'Ideogram 4.6', 'Imagen4', 'Boogu', 'Boogu Turbo',
+        'Illustrious', 'IllustriousXL', 'Illustrious-XL', 'ILXL',
+        'Kolors', 'Krea 2', 'Krea 2 Turbo', 'Krea 3',
+        'LTX', 'LTX 2', 'LTX 2.3', 'LTX 2.5', 'LTXV', 'LTXV2', 'LTXV 2.3', 'LTXV 2.5',
+        'Lens Turbo', 'Lumina', 'MageFlow', 'MageFlow Turbo',
+        'Mochi', 'Nano Banana', 'NoobAI', 'NoobAI-XL', 'Noob AI', 'NoobXL', 'Noob-XL',
+        'OpenAI', 'PixArt a', 'PixArt E', 'Playground v2',
+        'Pony', 'Pony V7', 'Pony XL', 'PonyXL', 'PDXL',
+        'Qwen', 'Qwen 2', 'Qwen 2.1', 'Qwen 2.1 Image', 'Qwen 2.1 Turbo', 'Qwen 3', 'Qwen Image Edit',
+        'Stable Cascade', 'SD 1.4', 'SD 1.5', 'SD 1.5 LCM', 'SD 1.5 Hyper',
+        'SD 2.0', 'SD 2.0 768', 'SD 2.1', 'SD 2.1 768', 'SD 2.1 Unclip',
+        'SD 3', 'SD 3.5', 'SD 3.5 Large', 'SD 3.5 Large Turbo', 'SD 3.5 Medium',
+        'SDXL 0.9', 'SDXL 1.0', 'SDXL 1.0 LCM', 'SDXL Lightning', 'SDXL Hyper', 'SDXL Turbo', 'SDXL Distilled',
+        'SDXL Anime',
+        'Muse Image', 'Muse Video', 'Seedream', 'SVD', 'SVD XT', 'Sora 2', 'Veo 3', 'Gemini Omni',
+        'Wan 2.1', 'Wan 2.2', 'Wan 2.5', 'Wan 2.7', 'Wan 3.0',
+        'Wan Video', 'Wan Video 1.3B t2v', 'Wan Video 14B t2v', 'Wan Video 14B i2v 480p', 'Wan Video 14B i2v 720p',
+        'Wan Video 2.2 TI2V-5B', 'Wan Video 2.2 I2V-A14B', 'Wan Video 2.2 T2V-A14B',
+        'Wan Video 2.5 T2V', 'Wan Video 2.5 I2V', 'Wan Image 2.7', 'Wan Video 2.7', 'Wan Video 3.0',
+        'ZImageTurbo', 'ZImageBase', 'Z-Image', 'Z-Image Turbo', 'Z-Image Base', 'ZIB',
+        'Ming Image Design 0.1', 'Ming Image Design Layer 0.1',
+        'Vidu Q1', 'MiniMax H3', 'MiniMax H3 Image', 'H3 Image', 'Kling', 'Seedance',
+        'ACE Audio', 'MiniMax Music 3', 'YuE2', 'Sonilo', 'Seed Audio',
+        'PolyGen', 'Tripo', 'Hunyuan3D', 'Pixal3D', 'Trellis.2',
+        // Common unofficial aliases
+        'SD15', 'SD35', 'IL', 'NAI', 'NAI-XL', 'NAIXL', 'Flux1', 'Flux2', 'F1D', 'F1S', 'LyCORIS'
+    ];
+
+    // Single source of truth for ASCII, CJK, fullwidth, and typographic brackets (all BMP)
+    // ASCII '<' and '>' are intentionally excluded to avoid breaking arrows like "===>" or "<3"
+    static #BRACKET_PAIRS = [
+        ['(', ')'], ['[', ']'], ['{', '}'],
+        ['（', '）'], ['［', '］'], ['｛', '｝'],
+        ['【', '】'], ['〖', '〗'], ['〔', '〕'], ['〘', '〙'], ['〚', '〛'],
+        ['「', '」'], ['『', '』'],
+        ['《', '》'], ['〈', '〉'],
+        ['«', '»'], ['‹', '›']
+    ];
+
+    // Model types whose trailing architecture/size tokens should be left untouched
+    static #SKIP_TAIL_TYPES = new Set(['vae', 'upscaler', 'controlnet', 'workflows']);
+
+    // Regex constants
+    static #PARAM_SIZE_RE = /^(?:a?\d+(?:\.\d+)?b)(?:-base)?$/;
+    // Rejects zero-padded codes like "01", "02" so suffixes like "NAI-01" are preserved
+    static #VER_TOKEN_RE = /^(?:v?(?:[1-9]\d*|0)(?:\.\d+)*)$/;
+    static #TOP_SEP_RE = /\s*(?:\|\||\/\/|\||｜|—|–|\s-\s)\s*/y;
+    static #LIST_SEP_TOKEN_RE = /^(?:\+|&|\/\/|\/)$/;
+    static #ORPHAN_BEFORE_LORA_RE = /(?:^|[\]\s])(?:character|expression|concept|style|outfit|clothing|background)$/i;
+    static #MODE_ONLY_RE = /^(?:ref2va|fl2va|i2va|t2v|i2v|t2i|i2i|flf2v|svi\s*\d+(?:\.\d+)?|hybrid|turbo|distilled|long\s*video)$/i;
+    static #UNDERSCORE_RE = /_+/g;
+    static #WS_G_RE = /\s+/g;
+    static #MULTI_WS_RE = /\s{2,}/g;
+    static #TRIM_PUNCT_RE = /^[-:._]+|[-:._]+$/g;
+    static #COMPACT_STRIP_RE = /[\s.\-/]+/g;
+    static #TOKEN_COMPACT_STRIP_RE = /[.\-/]+/g;
+    static #HYPHEN_SPLIT_RE = /-+/;
+    static #ARCH_LIST_SPLIT_RE = /\s*(?:\/\/|\/|\||｜|,|&|\+)\s*/;
+    static #TAIL_FOR_RE = /\s+for\s+(.+)$/i;
+    static #TAIL_TYPE_RE = /\s+(?:lora|lycoris|dora|locon|loha)\s*$/i;
+    static #DIFFUSION_RE = /\bdiffusion\b/i;
+    static #VER_XL_RE = /^v\d+(?:\.\d+)?\s+xl$/i;
+    static #PRE_PAR_RE = /^(.+?)\s+(for\s+)?([A-Za-z0-9.\-]+(?:\s+\d+(?:\.\d+)?)?)\s+(\([^()]+\))$/i;
+    static #EDGE_SEP_RE = /^[\s\-|｜/:_]+|[\s\-|｜/:_]+$/g;
+
+    // Derived lookup structures initialized once in the static block below
+    static #ENUM_PHRASES = new Set();
+    static #ENUM_COMPACT = new Set();
+    static #ANY_CORE_TOKENS;
+    static #OPEN_BRACKET_CODES;
+    static #CLOSE_BRACKET_CODES;
+    static #CLOSE_TO_OPEN_CODE;
+    static #ALL_BRACKETS_RE;
+    static #LEAD_ARCH_RE;
+
+    static {
+        const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+        ModelNameCleaner.#ANY_CORE_TOKENS = new Set([
+            ...ModelNameCleaner.#CORE_ARCH_TOKENS,
+            ...ModelNameCleaner.#MODEL_TYPE_TOKENS
+        ]);
+
+        const openCodes = new Set();
+        const closeCodes = new Set();
+        const closeToOpen = new Map();
+        const openChars = [];
+        const allChars = [];
+
+        for (const [o, c] of ModelNameCleaner.#BRACKET_PAIRS) {
+            const oc = o.charCodeAt(0);
+            const cc = c.charCodeAt(0);
+            openCodes.add(oc);
+            closeCodes.add(cc);
+            closeToOpen.set(cc, oc);
+            openChars.push(escRe(o));
+            allChars.push(escRe(o) + escRe(c));
+        }
+
+        ModelNameCleaner.#OPEN_BRACKET_CODES = openCodes;
+        ModelNameCleaner.#CLOSE_BRACKET_CODES = closeCodes;
+        ModelNameCleaner.#CLOSE_TO_OPEN_CODE = closeToOpen;
+        ModelNameCleaner.#ALL_BRACKETS_RE = new RegExp(`[${allChars.join('')}]`, 'g');
+        ModelNameCleaner.#LEAD_ARCH_RE = new RegExp(`^([A-Za-z0-9.\\-]+)(?=[${openChars.join('')}])`);
+
+        for (const phrase of ModelNameCleaner.#RAW_ENUM_PHRASES) {
+            ModelNameCleaner.#registerEnumPhrase(phrase);
+        }
+    }
+
+    static #normEnumKey(str) {
+        return String(str || '')
+            .toLowerCase()
+            .replace(ModelNameCleaner.#UNDERSCORE_RE, ' ')
+            .replace(ModelNameCleaner.#WS_G_RE, ' ')
+            .trim();
+    }
+
+    static #compactNorm(norm) {
+        return norm.replace(ModelNameCleaner.#COMPACT_STRIP_RE, '');
+    }
+
+    static #registerEnumPhrase(phrase) {
+        const norm = ModelNameCleaner.#normEnumKey(phrase);
+        if (!norm || ModelNameCleaner.#AMBIGUOUS_SINGLE_WORDS.has(norm)) return;
+
+        ModelNameCleaner.#ENUM_PHRASES.add(norm);
+        const compact = ModelNameCleaner.#compactNorm(norm);
+        if (compact.length >= 2 && !ModelNameCleaner.#AMBIGUOUS_SINGLE_WORDS.has(compact)) {
+            ModelNameCleaner.#ENUM_COMPACT.add(compact);
+        }
+    }
+
+    static #hasAnyBracket(str) {
+        const openCodes = ModelNameCleaner.#OPEN_BRACKET_CODES;
+        const closeCodes = ModelNameCleaner.#CLOSE_BRACKET_CODES;
+        for (let i = 0; i < str.length; i++) {
+            const code = str.charCodeAt(i);
+            if (
+                code === 40 || code === 41 || code === 91 || code === 93 || code === 123 || code === 125 ||
+                (code > 127 && (openCodes.has(code) || closeCodes.has(code)))
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Checks whether a single fragment represents an architecture or model type.
+     */
+    static isSingleArchItem(rawItem) {
+        const trimPunctRe = ModelNameCleaner.#TRIM_PUNCT_RE;
+        const norm = ModelNameCleaner.#normEnumKey(rawItem).replace(trimPunctRe, '');
+        if (!norm) return true;
+
+        const enumCompact = ModelNameCleaner.#ENUM_COMPACT;
+        if (ModelNameCleaner.#ENUM_PHRASES.has(norm) || enumCompact.has(ModelNameCleaner.#compactNorm(norm))) {
+            return true;
+        }
+
+        const len = norm.length;
+        let i = 0;
+        while (i < len && norm.charCodeAt(i) === 32) i++;
+        let normEnd = len;
+        while (normEnd > i && norm.charCodeAt(normEnd - 1) === 32) normEnd--;
+
+        const nextSpace = norm.indexOf(' ', i);
+        const isMultiToken = nextSpace !== -1 && nextSpace < normEnd;
+
+        const anyCore = ModelNameCleaner.#ANY_CORE_TOKENS;
+        const modifiers = ModelNameCleaner.#ARCH_MODIFIER_TOKENS;
+        const paramSizeRe = ModelNameCleaner.#PARAM_SIZE_RE;
+        const verTokenRe = ModelNameCleaner.#VER_TOKEN_RE;
+        const tokenCompactStripRe = ModelNameCleaner.#TOKEN_COMPACT_STRIP_RE;
+        const hyphenSplitRe = ModelNameCleaner.#HYPHEN_SPLIT_RE;
+
+        let hasCore = false;
+
+        while (i < normEnd) {
+            let j = norm.indexOf(' ', i);
+            if (j === -1 || j > normEnd) j = normEnd;
+            const t = norm.slice(i, j).replace(trimPunctRe, '');
+            i = j + 1;
+            if (!t) continue;
+
+            if (anyCore.has(t)) {
+                hasCore = true;
+                continue;
+            }
+            if (isMultiToken && enumCompact.has(t.replace(tokenCompactStripRe, ''))) {
+                hasCore = true;
+                continue;
+            }
+
+            // Handle hyphen compounds like "illustrious-xl", "noob-xl", "sd1.5-vae"
+            // ('_' was already converted to ' ' by #normEnumKey)
+            if (t.indexOf('-') !== -1) {
+                const sub = t.split(hyphenSplitRe);
+                let subCount = 0;
+                let subAllOk = true;
+                let subHasCore = false;
+
+                for (let k = 0; k < sub.length; k++) {
+                    const x = sub[k];
+                    if (!x) continue;
+                    subCount++;
+                    if (anyCore.has(x)) {
+                        subHasCore = true;
+                    } else if (!modifiers.has(x) && !paramSizeRe.test(x) && !verTokenRe.test(x)) {
+                        subAllOk = false;
+                        break;
+                    }
+                }
+                if (subCount > 1 && subAllOk && subHasCore) {
+                    hasCore = true;
+                    continue;
+                }
+            }
+
+            if (modifiers.has(t) || paramSizeRe.test(t) || verTokenRe.test(t)) {
+                continue;
+            }
+
+            return false;
+        }
+
+        return hasCore;
+    }
+
+    /**
+     * Checks whether a delimited fragment contains only architectures, types, or parameter sizes.
+     */
+    static isArchOrTypeList(fragment) {
+        const src = ModelNameCleaner.#hasAnyBracket(fragment)
+            ? fragment.replace(ModelNameCleaner.#ALL_BRACKETS_RE, ' ').trim()
+            : fragment.trim();
+        if (!src) return false;
+
+        const parts = src.split(ModelNameCleaner.#ARCH_LIST_SPLIT_RE);
+        const paramSizeRe = ModelNameCleaner.#PARAM_SIZE_RE;
+
+        // Allow standalone parameter sizes (e.g. "2.9B") only when paired with at least one arch item
+        let hasArch = false;
+        for (let i = 0; i < parts.length; i++) {
+            const p = parts[i];
+            if (!p) continue;
+            if (ModelNameCleaner.isSingleArchItem(p)) {
+                hasArch = true;
+            } else if (!paramSizeRe.test(ModelNameCleaner.#normEnumKey(p))) {
+                return false;
+            }
+        }
+        return hasArch;
+    }
+
+    // Two-pass bracket stripper:
+    // Pass 1 collects non-overlapping removable [start, end) spans using a stack (returns input as-is if none).
+    // Pass 2 slices surviving segments together in a single pass.
+    static #stripArchBrackets(text) {
+        const len = text.length;
+        const openCodes = ModelNameCleaner.#OPEN_BRACKET_CODES;
+        const closeToOpen = ModelNameCleaner.#CLOSE_TO_OPEN_CODE;
+        let stack = null;
+        let removeRanges = null;
+
+        for (let i = 0; i < len; i++) {
+            const code = text.charCodeAt(i);
+            if (code === 40 || code === 91 || code === 123 || (code > 127 && openCodes.has(code))) {
+                if (!stack) stack = [];
+                stack.push(code, i);
+            } else if (
+                stack &&
+                stack.length > 0 &&
+                (code === 41 || code === 93 || code === 125 || (code > 127 && closeToOpen.has(code)))
+            ) {
+                const expectedOpen = closeToOpen.get(code);
+                for (let s = stack.length - 2; s >= 0; s -= 2) {
+                    if (stack[s] === expectedOpen) {
+                        const openIdx = stack[s + 1];
+                        stack.length = s;
+                        if (openIdx + 1 < i && ModelNameCleaner.isArchOrTypeList(text.slice(openIdx + 1, i))) {
+                            if (!removeRanges) {
+                                removeRanges = [openIdx, i + 1];
+                            } else {
+                                while (removeRanges.length > 0 && removeRanges[removeRanges.length - 2] >= openIdx) {
+                                    removeRanges.length -= 2;
+                                }
+                                removeRanges.push(openIdx, i + 1);
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!removeRanges) return text;
+
+        let out = '';
+        let cursor = 0;
+        for (let r = 0; r < removeRanges.length; r += 2) {
+            const start = removeRanges[r];
+            const end = removeRanges[r + 1];
+            if (start > cursor) out += text.slice(cursor, start);
+            out += ' ';
+            cursor = end;
+        }
+        if (cursor < len) out += text.slice(cursor);
+        return out;
+    }
+
+    static #splitTopLevel(text) {
+        const parts = [];
+        const len = text.length;
+        const openCodes = ModelNameCleaner.#OPEN_BRACKET_CODES;
+        const closeCodes = ModelNameCleaner.#CLOSE_BRACKET_CODES;
+        const topSepRe = ModelNameCleaner.#TOP_SEP_RE;
+
+        let segStart = 0;
+        let sepBefore = '';
+        let depth = 0;
+        let next = 0;
+
+        for (let i = 0; i < len; ) {
+            const code = text.charCodeAt(i);
+            if (code === 40 || code === 91 || code === 123 || (code > 127 && openCodes.has(code))) {
+                depth++;
+                i++;
+                continue;
+            }
+            if (code === 41 || code === 93 || code === 125 || (code > 127 && closeCodes.has(code))) {
+                if (depth > 0) depth--;
+                i++;
+                continue;
+            }
+            if (
+                depth === 0 && (
+                    code === 124 || code === 47 || code === 0xFF5C || code === 0x2014 || code === 0x2013 ||
+                    (code === 32 && i + 1 < len && (
+                        (next = text.charCodeAt(i + 1)) === 45 ||
+                        next === 124 || next === 47 || next === 0xFF5C || next === 0x2014 || next === 0x2013
+                    ))
+                )
+            ) {
+                topSepRe.lastIndex = i;
+                const m = topSepRe.exec(text);
+                if (m) {
+                    const s = text.slice(segStart, i).trim();
+                    if (s) parts.push({ sep: sepBefore, text: s });
+                    sepBefore = m[0];
+                    i += m[0].length;
+                    segStart = i;
+                    continue;
+                }
+            }
+            i++;
+        }
+
+        const tail = text.slice(segStart).trim();
+        if (tail) parts.push({ sep: sepBefore, text: tail });
+        return parts;
+    }
+
+    static #stripTrailingMultiArch(seg) {
+        if (seg.indexOf('+') === -1 && seg.indexOf('&') === -1 && seg.indexOf('/') === -1) {
+            return seg;
+        }
+
+        // Tokenize while keeping bracketed groups atomic so "(Hands + Feet + ...)" is never split
+        const toks = [];
+        const len = seg.length;
+        const openCodes = ModelNameCleaner.#OPEN_BRACKET_CODES;
+        const closeCodes = ModelNameCleaner.#CLOSE_BRACKET_CODES;
+        let depth = 0;
+        let start = -1;
+
+        for (let i = 0; i < len; i++) {
+            const code = seg.charCodeAt(i);
+            if (code === 40 || code === 91 || code === 123 || (code > 127 && openCodes.has(code))) {
+                if (start === -1) start = i;
+                depth++;
+            } else if (code === 41 || code === 93 || code === 125 || (code > 127 && closeCodes.has(code))) {
+                if (start === -1) start = i;
+                if (depth > 0) depth--;
+            } else if (code === 32 && depth === 0) {
+                if (start !== -1) {
+                    toks.push(seg.slice(start, i));
+                    start = -1;
+                }
+            } else if (start === -1) {
+                start = i;
+            }
+        }
+        if (start !== -1) toks.push(seg.slice(start));
+        if (toks.length < 3) return seg;
+
+        const listSepRe = ModelNameCleaner.#LIST_SEP_TOKEN_RE;
+        const runs = [];
+        const seps = [];
+        let cur = [];
+
+        for (let i = 0; i < toks.length; i++) {
+            const t = toks[i];
+            if (listSepRe.test(t)) {
+                runs.push(cur);
+                seps.push(t);
+                cur = [];
+            } else {
+                cur.push(t);
+            }
+        }
+        runs.push(cur);
+
+        if (runs.length < 2 || !ModelNameCleaner.isSingleArchItem(runs[runs.length - 1].join(' '))) {
+            return seg;
+        }
+
+        let firstMixed = runs.length - 2;
+        while (firstMixed > 0 && runs[firstMixed].length > 0 && ModelNameCleaner.isSingleArchItem(runs[firstMixed].join(' '))) {
+            firstMixed--;
+        }
+
+        const mToks = runs[firstMixed];
+        let cut = null;
+        let tailStr = '';
+        for (let k = mToks.length - 1; k >= 0; k--) {
+            tailStr = tailStr ? `${mToks[k]} ${tailStr}` : mToks[k];
+            if (ModelNameCleaner.isSingleArchItem(tailStr)) {
+                cut = k;
+            } else if (cut !== null) {
+                break;
+            }
+        }
+
+        let keepRuns;
+        let keepSeps;
+        if (cut === null) {
+            if (firstMixed < runs.length - 2) {
+                keepRuns = runs.slice(0, firstMixed + 1);
+                keepSeps = seps.slice(0, firstMixed);
+            } else {
+                return seg;
+            }
+        } else {
+            const leftToks = mToks.slice(0, cut);
+            keepRuns = runs.slice(0, firstMixed);
+            keepSeps = seps.slice(0, firstMixed);
+            if (leftToks.length > 0) {
+                keepRuns.push(leftToks);
+            } else {
+                keepSeps = seps.slice(0, Math.max(0, firstMixed - 1));
+            }
+        }
+
+        if (keepRuns.length === 0) return seg;
+
+        const out = [];
+        for (let i = 0; i < keepRuns.length; i++) {
+            if (i > 0 && i - 1 < keepSeps.length) out.push(keepSeps[i - 1]);
+            out.push(...keepRuns[i]);
+        }
+        const res = out.join(' ').trim();
+        return res.length >= 2 ? res : seg;
+    }
+
+    static #stripTrailingArchTail(seg, isCheckpoint, skipTail) {
+        const diffusionRe = ModelNameCleaner.#DIFFUSION_RE;
+
+        // 1. Strip explicit trailing "for <arch-list>" (e.g. "... for moss base")
+        const mFor = seg.match(ModelNameCleaner.#TAIL_FOR_RE);
+        if (mFor && !diffusionRe.test(mFor[1]) && ModelNameCleaner.isArchOrTypeList(mFor[1])) {
+            const head = seg.slice(0, mFor.index).trim();
+            if (head.length >= 2) seg = head;
+        }
+
+        // 2. Strip trailing multi-arch lists joined by +, &, /, //
+        if (!skipTail) {
+            seg = ModelNameCleaner.#stripTrailingMultiArch(seg);
+        }
+
+        // 3. Strip trailing LoRA / LyCORIS / DoRA / LoCon / LoHA without leaving an orphan category word
+        if (!skipTail) {
+            const mType = seg.match(ModelNameCleaner.#TAIL_TYPE_RE);
+            if (mType) {
+                const head = seg.slice(0, mType.index).trim();
+                if (head.length >= 2 && !ModelNameCleaner.#ORPHAN_BEFORE_LORA_RE.test(head)) {
+                    seg = head;
+                }
+            }
+        }
+
+        // 4. For non-checkpoints, strip bare trailing architecture tokens (never right after a list separator)
+        if (!isCheckpoint && !skipTail) {
+            const toks = seg.split(' ');
+            const tlen = toks.length;
+            if (tlen >= 2) {
+                const maxK = Math.min(3, tlen - 1);
+                const hasDiffusion = diffusionRe.test(seg);
+                const listSepRe = ModelNameCleaner.#LIST_SEP_TOKEN_RE;
+                const verXlRe = ModelNameCleaner.#VER_XL_RE;
+                const segLen = seg.length;
+
+                const tailStrs = new Array(maxK);
+                let curTail = '';
+                for (let j = 1; j <= maxK; j++) {
+                    const tok = toks[tlen - j];
+                    curTail = curTail ? `${tok} ${curTail}` : tok;
+                    tailStrs[j - 1] = curTail;
+                }
+
+                for (let k = maxK; k >= 1; k--) {
+                    const tail = tailStrs[k - 1];
+                    const prev = toks[tlen - k - 1];
+                    if (listSepRe.test(prev) || prev.endsWith(',')) continue;
+
+                    const headEnd = segLen - tail.length - 1;
+                    if (headEnd < 3) continue;
+                    if (tail.length === 2 && tail.toLowerCase() === 'xl') continue;
+                    if (hasDiffusion && diffusionRe.test(seg.slice(0, headEnd))) continue;
+
+                    if (ModelNameCleaner.isSingleArchItem(tail) && !verXlRe.test(tail)) {
+                        const head = seg.slice(0, headEnd).trim();
+                        if (head.length < 3) continue;
+
+                        if (prev.length === 3 && prev.toLowerCase() === 'for') {
+                            const h2 = seg.slice(0, headEnd - prev.length - 1).trim();
+                            if (h2.length >= 2) seg = h2;
+                        } else {
+                            seg = head;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        return seg;
+    }
+
+    /**
+     * Cleans a model or LoRA display name by removing redundant architecture and type noise.
+     * Falls back to the normalized original name if cleaning would leave an empty string.
+     */
+    static clean(rawName, rawType) {
+        if (!rawName || typeof rawName !== 'string') return '';
+
+        const original = rawName.replace(ModelNameCleaner.#WS_G_RE, ' ').trim();
+        const mtype = rawType ? String(rawType).toLowerCase() : '';
+        const isCheckpoint = mtype === 'checkpoint';
+        const skipTail = ModelNameCleaner.#SKIP_TAIL_TYPES.has(mtype);
+
+        let name = original;
+
+        // 0. Strip leading arch glued to an opening bracket (e.g. "anima【Bocchi the Rock!】...")
+        const mLead = name.match(ModelNameCleaner.#LEAD_ARCH_RE);
+        if (mLead && ModelNameCleaner.isSingleArchItem(mLead[1])) {
+            const rest = name.slice(mLead[0].length).trim();
+            if (rest.length >= 2) name = rest;
+        }
+
+        // 1. Strip any bracket pair containing only architecture / type tokens
+        const withoutBrackets = ModelNameCleaner.#stripArchBrackets(name);
+        if (withoutBrackets !== name) {
+            name = withoutBrackets.replace(ModelNameCleaner.#MULTI_WS_RE, ' ').trim();
+        }
+
+        // 2. Process top-level segments without splitting inside brackets
+        const parts = ModelNameCleaner.#splitTopLevel(name);
+        const partCount = parts.length;
+
+        if (partCount > 0) {
+            const isArch = new Array(partCount);
+            const modeOnlyRe = ModelNameCleaner.#MODE_ONLY_RE;
+            let onlyModesLeft = partCount > 1;
+            let nonArchCount = 0;
+
+            for (let i = 0; i < partCount; i++) {
+                const arch = ModelNameCleaner.isArchOrTypeList(parts[i].text);
+                isArch[i] = arch;
+                if (!arch) {
+                    nonArchCount++;
+                    if (onlyModesLeft && !modeOnlyRe.test(parts[i].text)) {
+                        onlyModesLeft = false;
+                    }
+                }
+            }
+            if (nonArchCount === 0) onlyModesLeft = false;
+
+            const kept = [];
+            for (let i = 0; i < partCount; i++) {
+                const part = parts[i];
+                // Keep the leading arch segment when all other segments are only mode labels
+                // (e.g. "Minimax H3 Turbo | REF2VA | FL2VA | Hybrid")
+                if (onlyModesLeft && i === 0 && isArch[0]) {
+                    kept.push(part);
+                    continue;
+                }
+                if (isArch[i]) continue;
+
+                const cleaned = ModelNameCleaner.#stripTrailingArchTail(part.text, isCheckpoint, skipTail);
+                if (cleaned && (cleaned === part.text || !ModelNameCleaner.isArchOrTypeList(cleaned))) {
+                    kept.push(cleaned === part.text ? part : { sep: part.sep, text: cleaned });
+                }
+            }
+
+            if (kept.length > 0) {
+                let out = kept[0].text;
+                for (let i = 1; i < kept.length; i++) {
+                    const s = kept[i].sep.trim();
+                    if (s === '｜' || s === '|') out += ` | ${kept[i].text}`;
+                    else if (s === '—' || s === '–' || s === '-') out += ` - ${kept[i].text}`;
+                    else out += ` ${s} ${kept[i].text}`;
+                }
+                name = out;
+            }
+        }
+
+        // 3. Strip "[for ]<arch>" directly before a surviving parenthetical (e.g. "TURBO for ANIMA (less steps)")
+        if (!isCheckpoint && !skipTail && name.endsWith(')')) {
+            const mPrePar = name.match(ModelNameCleaner.#PRE_PAR_RE);
+            if (
+                mPrePar &&
+                ModelNameCleaner.isSingleArchItem(mPrePar[3]) &&
+                !(mPrePar[3].length === 2 && mPrePar[3].toLowerCase() === 'xl')
+            ) {
+                const head = mPrePar[1].trim();
+                if (head.length >= 3) {
+                    name = `${head} ${mPrePar[4]}`;
+                }
+            }
+        }
+
+        // 4. Trim stray leading/trailing separators and collapse duplicate spaces
+        name = name.replace(ModelNameCleaner.#EDGE_SEP_RE, '').replace(ModelNameCleaner.#MULTI_WS_RE, ' ').trim();
+
+        return name || original;
+    }
+}
 
 /**
  * RULE FORMAT
