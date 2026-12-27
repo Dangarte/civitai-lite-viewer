@@ -337,8 +337,8 @@ th, td {
     outline: 1px solid var(--c-border);
 }
 
-table thead tr th:first-child { border-start-start-radius: var(--radius); }
-table thead tr th:last-child { border-start-end-radius: var(--radius); }
+table thead tr th:first-child, table tbody:first-child tr th:first-child { border-start-start-radius: var(--radius); }
+table thead tr th:last-child, table tbody:first-child tr th:last-child { border-start-end-radius: var(--radius); }
 table tbody tr:last-child td:first-child { border-end-start-radius: var(--radius); }
 table tbody tr:last-child td:last-child { border-end-end-radius: var(--radius); }
 table thead tr th:only-child { border-radius: var(--radius) var(--radius) 0 0; }
@@ -1406,17 +1406,24 @@ footer a {
     display: block;
     margin: 0;
     transform: none;
-    font-size: 24px;
-    inset-inline-end: .5em;
-    inset-block-start: .5em;
+    font-size: 20px;
+    inset-inline-end: .25em;
+    inset-block-start: .25em;
     padding: .25em;
     text-align: center;
     background-color: var(--c-bg-dark-gl50);
     border-radius: var(--radius);
-    width: 1em;
-    height: 1em;
+    height: min(1em, 100%);
+    aspect-ratio: 1;
     opacity: .4;
     transition: .1s ease-out;
+}
+
+.model-description a.only-image.link-image-small::after {
+    font-size: 1rem;
+    inset-inline-end: 0;
+    inset-block-start: 0;
+    padding: .125em;
 }
 
 .model-description a.only-image:focus-visible::after,

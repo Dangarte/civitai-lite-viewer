@@ -1163,19 +1163,18 @@ class CivitaiExtensionProxyAPI extends CivitaiPublicAPI {
             const modelVersions = publicModel?.modelVersions && Array.isArray(publicModel.modelVersions) ? publicModel.modelVersions : [];
 
             if (modelVersions.length) {
-                // Set some fields from the private API, such as images with tags
-                let hasPrivateVersion = false;
-                for (const modelVersion of modelVersions) {
-                    if (modelVersion.id === version.id) {
-                        modelVersion.images = CivitaiPublicAPI._convertImages(item.images, browsingLevel, true);
-                        modelVersion.availability = version.availability;
-                        modelVersion.earlyAccessDeadline = item.earlyAccessDeadline;
-                        modelVersion.hasActivePaidAccess = item.hasActivePaidAccess;
-                        hasPrivateVersion = true;
-                        break;
-                    }
-                }
-                if (!hasPrivateVersion) {
+                // Set some fields from the private API, such as images with tags, and put it on first place in list
+                const versionId = version.id;
+                const index = modelVersions.findIndex(v => v.id === versionId);
+                if (index !== -1) {
+                    const modelVersion = modelVersions[index];
+                    modelVersion.images = CivitaiPublicAPI._convertImages(item.images, browsingLevel, true);
+                    modelVersion.availability = version.availability;
+                    modelVersion.earlyAccessDeadline = item.earlyAccessDeadline;
+                    modelVersion.hasActivePaidAccess = item.hasActivePaidAccess;
+                    modelVersions.splice(index, 1);
+                    modelVersions.unshift(modelVersion);
+                } else {
                     modelVersions.unshift({
                         id: version.id,
                         name: version.name,
@@ -6493,7 +6492,7 @@ class Controller {
         }
 
         // Remove extra nesting (paragraph in the list item is extra)
-        description.querySelectorAll('li>p:only-child').forEach(p => {
+        description.querySelectorAll('li>p:only-child,td>p:only-child,th>p:only-child').forEach(p => {
             unwrapElement(p);
         });
 
@@ -6588,6 +6587,7 @@ class Controller {
         // Add loading lazy, decoding async, srcset and remove unnecessary wrappers
         const regexUrlWidth = /width=(\d+)/;
         const INLINE_WRAPPERS = new Set([ 'SPAN', 'STRONG', 'B', 'I', 'EM', 'U', 'SMALL', 'MARK', 'SUB', 'SUP' ]);
+        const IMAGE_HEIGHT_SMALL_LINK = 48;
         description.querySelectorAll('img').forEach(img => {
             // Remove unnecessary wrappers from images
             let current = img;
@@ -6646,6 +6646,11 @@ class Controller {
                         img.classList.remove('loading');
                         img.classList.add('error');
                         return;
+                    }
+
+                    const parentElement = img.parentElement;
+                    if (img.naturalHeight <= IMAGE_HEIGHT_SMALL_LINK && parentElement?.tagName === 'A' && parentElement.children.length === 1 && parentElement.classList.contains('only-image')) {
+                        parentElement.classList.add('link-image-small');
                     }
 
                     // Success
@@ -6848,7 +6853,10 @@ class Controller {
                 headerCandidate = headerCandidate.previousElementSibling;
             }
 
-            if (!headerCandidate) return;
+            if (!headerCandidate) {
+                if (!pre.textContent.trim()) pre.remove();
+                return;
+            }
 
             const text = headerCandidate.textContent.trim().toLowerCase();
             const code = pre.querySelector('code');
@@ -6856,13 +6864,13 @@ class Controller {
 
             const type = promptTitles.find(r => r.exact.includes(text) || r.startsWith.some(t => text.startsWith(t)) || r.endsWith.some(t => text.endsWith(t)))?.type;
             if (type) code.classList.add('prompt', `prompt-${type}`);
+            else if (!pre.textContent.trim()) pre.remove();
         });
 
         // If a block of code has a lot of commas, it's probably a prompt block
         description.querySelectorAll('code:not(.prompt)').forEach(code => {
             const text = code.textContent;
             const count = calcCharsInString(text, ',', 4);
-
             if (count > 3) code.classList.add('prompt');
             else if (text.indexOf('\n') !== -1) {
                 code.classList.add('code-block');
